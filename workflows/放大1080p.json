@@ -1,0 +1,401 @@
+{
+ "id": "5e094afd-2668-4edc-8c73-abf5d6a5a2ef",
+ "revision": 0,
+ "last_node_id": 8,
+ "last_link_id": 7,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MarkdownNote",
+   "pos": [
+    -760,
+    0
+   ],
+   "size": [
+    700,
+    640
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "MarkdownNote",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "## 放大到 1080p（RealESRGAN）\n\n**用途**：把 H3 生成的 0.6（1056×608）影片放大成 1920×1088，細節更銳利。\n\n**步驟**\n1. 左邊 **Load Video** 按 upload 選一支影片（或把影片放進 ComfyUI 的 input 資料夾後從清單選）\n2. 按 **Run**\n3. 成品在 `output/upscaled/clip_00001_.mp4`（要改資料夾就改 Save Video 的檔名）\n\n**需要**：`models/upscale_models/RealESRGAN_x4.pth`\n\n**邏輯**：拆成一張張畫面 → 每張用 RealESRGAN 放大 4 倍 → 用 lanczos 縮回 1920×1088（置中裁切）→ 接回原本的聲音、24 fps 存成影片。\nRTX 3090 上一段 10 秒約 10 分鐘。整批放大請用 `upscale_clips.py` 或 `run_mv.py`。"
+   ],
+   "title": "說明"
+  },
+  {
+   "id": 2,
+   "type": "LoadVideo",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    380,
+    560
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      1
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadVideo",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    ""
+   ],
+   "title": "Load Video"
+  },
+  {
+   "id": 3,
+   "type": "GetVideoComponents",
+   "pos": [
+    420,
+    0
+   ],
+   "size": [
+    300,
+    90
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "link": 1
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      2
+     ]
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "links": [
+      6
+     ]
+    },
+    {
+     "name": "fps",
+     "type": "FLOAT",
+     "links": []
+    },
+    {
+     "name": "bit_depth",
+     "type": "COMBO",
+     "links": []
+    },
+    {
+     "name": "color_space",
+     "type": "COMBO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "GetVideoComponents",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [],
+   "title": "拆成畫面"
+  },
+  {
+   "id": 4,
+   "type": "UpscaleModelLoader",
+   "pos": [
+    420,
+    160
+   ],
+   "size": [
+    300,
+    60
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "UPSCALE_MODEL",
+     "type": "UPSCALE_MODEL",
+     "links": [
+      3
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "UpscaleModelLoader",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "RealESRGAN_x4.pth"
+   ],
+   "title": "RealESRGAN"
+  },
+  {
+   "id": 5,
+   "type": "ImageUpscaleWithModel",
+   "pos": [
+    760,
+    0
+   ],
+   "size": [
+    300,
+    50
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "upscale_model",
+     "type": "UPSCALE_MODEL",
+     "link": 3
+    },
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 2
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      4
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "ImageUpscaleWithModel",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [],
+   "title": "放大 4 倍"
+  },
+  {
+   "id": 6,
+   "type": "ImageScale",
+   "pos": [
+    760,
+    120
+   ],
+   "size": [
+    300,
+    150
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      5
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "ImageScale",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "lanczos",
+    1920,
+    1088,
+    "center"
+   ],
+   "title": "縮成 1920×1088"
+  },
+  {
+   "id": 7,
+   "type": "CreateVideo",
+   "pos": [
+    1100,
+    0
+   ],
+   "size": [
+    300,
+    110
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 5
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "link": 6,
+     "shape": 7
+    }
+   ],
+   "outputs": [
+    {
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      7
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CreateVideo",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    24,
+    "auto",
+    "sRGB",
+    "auto",
+    "none"
+   ],
+   "title": "接回影片"
+  },
+  {
+   "id": 8,
+   "type": "SaveVideo",
+   "pos": [
+    1100,
+    160
+   ],
+   "size": [
+    600,
+    460
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "link": 7
+    }
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "SaveVideo",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "upscaled/clip",
+    "auto",
+    "auto",
+    "auto"
+   ],
+   "title": "Save Video"
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   0,
+   3,
+   0,
+   "VIDEO"
+  ],
+  [
+   2,
+   3,
+   0,
+   5,
+   1,
+   "IMAGE"
+  ],
+  [
+   3,
+   4,
+   0,
+   5,
+   0,
+   "UPSCALE_MODEL"
+  ],
+  [
+   4,
+   5,
+   0,
+   6,
+   0,
+   "IMAGE"
+  ],
+  [
+   5,
+   6,
+   0,
+   7,
+   0,
+   "IMAGE"
+  ],
+  [
+   6,
+   3,
+   1,
+   7,
+   1,
+   "AUDIO"
+  ],
+  [
+   7,
+   7,
+   0,
+   8,
+   0,
+   "VIDEO"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 0.45,
+   "offset": [
+    2700,
+    200
+   ]
+  }
+ },
+ "version": 0.4
+}

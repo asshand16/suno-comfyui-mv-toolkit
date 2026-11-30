@@ -14,6 +14,8 @@
 ## 目錄
 
 - [整體流程](#整體流程)
+- [一行跑完：run_mv.py](#一行跑完run_mvpy)
+- [在 ComfyUI 裡手動操作：放大、關鍵幀圖生影](#在-comfyui-裡手動操作放大關鍵幀圖生影)
 - [圖文教學：從一首歌到 MV](#圖文教學從一首歌到-mv)
 - [對嘴段落（選用）](#對嘴段落選用)
 - [重點段落用高畫質重做（選用）](#重點段落用高畫質重做選用)
@@ -38,6 +40,93 @@
 | ④ `write_prompts.py` + `build_workflow.py` | 組成英文提示詞，產生 ComfyUI 工作流程 | 執行兩行指令 |
 | ⑤ ComfyUI | 每段生成 10 秒影片 | 拖進 ComfyUI，按 Run |
 | ⑥ `assemble_mv.py` | 剪到節拍長度、換上原曲、燒字幕 | 執行一行指令 |
+
+---
+
+## 一行跑完：run_mv.py
+
+分鏡寫好之後，可以把整條流程交給 `run_mv.py`。它會依序跑：文生影草稿、正式版、對嘴、放大、圖生影修正、疊回、剪輯。
+
+```
+python run_mv.py projects/我的歌 --stages draft,cut      # 1. 全部 0.3 草稿 → 看片版，挑段落
+python run_mv.py projects/我的歌                          # 2. 0.6 正式版 → 對嘴 → 放大 → 剪輯
+python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完片，修幾個鏡頭再剪一版
+```
+
+- 設定寫在專案的 `mv.json`，範例見 [`examples/mv.json`](examples/mv.json)，欄位說明在 `run_mv.py` 開頭：
+  - 正式段落、對嘴段落
+  - 要修的鏡頭：關鍵幀、提示詞、起訖秒數
+- **已經有成品的段落都會跳過**，中途斷掉的話，重跑同一行就會接著做
+- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`
+- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點
+- `--dry-run` 只列出會做哪些事
+- 關鍵幀（修手、畫上指定的細節）還是要人來做：看完畫面再決定改哪裡，存成圖片寫進 `mv.json`，其他交給程式
+- 輸出資料夾：`<name>_draft`、`_hq`、`_hq_lipsync`、`_final`、`_final_lip`、`_fix_<key>`、`_fixup_<key>`、`_out`、`_out_lip`
+- 用 `templates/MiniMaxH3_api.json`（API 格式的 H3 文生影／圖生影工作流程）直接送 ComfyUI，不用先在瀏覽器裡開工作流程
+
+## 在 ComfyUI 裡手動操作：放大、關鍵幀圖生影
+
+`workflows/` 裡有兩個工作流程，**拖進 ComfyUI 就能用**。只用內建節點，每個工作流程左邊都有一張說明卡。
+
+### 整條流程的邏輯
+
+```
+文生影草稿 0.3 ──► 看片版挑段落 ──► 文生影正式 0.6 ──► 對嘴 ──► 放大 1080p ──┐
+                                                                              ├─► 疊回 ──► 剪輯
+               某一鏡有錯 ──► 修好一張關鍵幀 ──► 關鍵幀圖生影 0.6 ──► 放大 1080p ┘
+```
+
+- **先草稿、後正式**：0.3 約 5 分鐘一段，先看構圖、挑段落；確定後再用 0.6 跑正式版，約 13 分鐘一段
+- **生成和放大分開做**：H3 直接開到 1080p 很慢、記憶體也不夠，所以用 0.6 生成，再用 RealESRGAN 放大
+- **錯誤只修那一鏡**：整段重跑常常修好一處、壞了另一處。修好一張關鍵幀當首尾幀，只重新生成那幾秒，再疊回原段落的時間點
+- **自動化和手動的分工**：
+  - `run_mv.py` 負責排程、跳過已完成的段落、看門狗、疊回、剪輯
+  - 這兩個工作流程讓你在 ComfyUI 裡一支一支試，看到畫面再決定
+  - 修關鍵幀要先看過畫面才知道改哪裡，所以是人來做
+
+### workflows/放大1080p.json
+
+| 節點 | 作用 |
+|---|---|
+| Load Video | 選要放大的影片（按 upload，或先放進 ComfyUI 的 input 資料夾） |
+| 拆成畫面 | 拆出每一格畫面和聲音 |
+| RealESRGAN ＋ 放大 4 倍 | 每格放大 4 倍，補出細節 |
+| 縮成 1920×1088 | lanczos 縮回 1080p，置中裁切 |
+| 接回影片 ＋ Save Video | 接回原本的聲音，存到 `output/upscaled/` |
+
+需要 `models/upscale_models/RealESRGAN_x4.pth`。RTX 3090 上一段 10 秒約 10 分鐘。
+
+### workflows/關鍵幀圖生影.json
+
+| 節點 | 作用 |
+|---|---|
+| 首幀／尾幀 | 上傳修好的關鍵幀。兩格放同一張，就是「從這張畫面出發，也停在這張畫面」，動作會很小、很穩 |
+| 提示詞 | H3 格式：風格 → 鏡頭內容 → 輕微動作 → 限制條件 → 環境音 |
+| 解析度 | 0.6 = 1056×608（正式）；0.3 = 736×416（草稿） |
+| MiniMax H3 首尾幀生成 | `length` 是影格數，要是 17 的倍數加 5（124≈5 秒、243≈10 秒、362≈15 秒） |
+| seed | 不滿意就改數字重抽 |
+| 步數 8 | 搭配 Turbo LoRA。用 fl2va 模型和 fl2v turbo 8 步 LoRA；對嘴用的是另一組 ref2va 模型 |
+| Save Video | 存到 `output/keyframe_i2v/` |
+
+**教學：修一個手指畫錯的鏡頭**
+
+1. 找出錯的那一格：`ffmpeg -ss 1.5 -i shot_14_00001_.mp4 -frames:v 1 frame.png`
+2. 修圖：用圖片編輯模型把手修好（「舉起的手，手背朝鏡頭，手指張開」最穩），要加的細節（例如無名指上的紅線）自己畫上去
+   - 先放大加格線，數清楚是哪一根手指
+   - 修完裁一塊放大確認，六根手指的圖不要用
+3. 打開 **關鍵幀圖生影**，首幀、尾幀都放這張圖
+4. 提示詞只寫輕微動作，再加限制條件，例如：
+   > close-up of a raised left hand ... the wind blows, the city lights drift behind it, the fingers tremble slightly; the camera slowly pushes in. Only this one hand is in the frame for the whole clip; the hand keeps five fingers and the same pose.
+   - 霓虹場景加上 "the hand stays naturally lit and never glows"，不然整隻手會被染成粉紅色
+5. Run，看結果；不滿意就改 seed 重抽
+6. 用 **放大1080p** 放大
+7. 找原段落的換鏡點：
+   ```
+   ffmpeg -i shot_14_00001_.mp4 -vf "select='gt(scene,0.2)',showinfo" -f null - 2>&1 | grep pts_time
+   ```
+8. 用 `overlay_inserts.py` 蓋回那幾秒，或寫進 `mv.json` 的 `fixes` 交給 `run_mv.py`
+
+要重新產生這兩個工作流程（例如模型檔名換了）：`python build_tool_workflows.py`
 
 ---
 
@@ -471,6 +560,12 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `upscale_clips.py` | 用 ComfyUI 的 RealESRGAN 把片段放大到 1920×1088 |
 | `overlay_inserts.py` | 把修好的插入片段蓋回原段落的指定時間 |
 | `comfy_paths.py` | 自動找 ComfyUI 的 input／output 資料夾 |
+| `run_mv.py` | 一行跑完：草稿 → 正式 → 對嘴 → 放大 → 修正 → 剪輯 |
+| `templates/MiniMaxH3_api.json` | API 格式的 H3 工作流程（run_mv.py 直接送出用） |
+| `examples/mv.json` | run_mv.py 設定檔範例 |
+| `workflows/放大1080p.json` | ComfyUI 工作流程：影片放大到 1080p |
+| `workflows/關鍵幀圖生影.json` | ComfyUI 工作流程：關鍵幀當首尾幀生成一鏡 |
+| `build_tool_workflows.py` | 重新產生上面兩個工作流程 |
 | `templates/MiniMaxH3_本機_範本.json` | ComfyUI 工作流程範本（全部內建節點） |
 | `templates/object_info_lipsync.json` | 對嘴工作流程用到的節點定義快照（連不到 ComfyUI 時使用） |
 | `examples/汪洋/` | 完整範例：分鏡表、提示詞、字幕、工作流程 |
