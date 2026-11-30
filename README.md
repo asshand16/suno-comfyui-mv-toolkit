@@ -17,6 +17,7 @@
 - [圖文教學：從一首歌到 MV](#圖文教學從一首歌到-mv)
 - [對嘴段落（選用）](#對嘴段落選用)
 - [重點段落用高畫質重做（選用）](#重點段落用高畫質重做選用)
+- [放大到 1080p 與局部修正（選用）](#放大到-1080p-與局部修正選用)
 - [實驗中：MiniMax H3 官方提示詞格式](#實驗中minimax-h3-官方提示詞格式)
 - [風格與畫質測試紀錄](#風格與畫質測試紀錄)
 - [需要的東西](#需要的東西)
@@ -201,11 +202,54 @@ python assemble_mv.py --project projects/我的歌 --subs --labels --hq 4,10,12 
 | 設定（RTX 3090、每段 10 秒） | 每段時間 |
 |---|---|
 | 0.3、Turbo 8 步（預設） | 約 5 分鐘 |
-| 0.6、Turbo 8 步 | 約 14 分鐘 |
+| 0.6、Turbo 8 步 | 約 13～14 分鐘 |
+| RealESRGAN 放大到 1080p | 約 10.5 分鐘 |
 | 0.6、20 步 | 約 31 分鐘 |
 | 對嘴 0.6、4 步 | 約 8 分鐘 |
 
 `--hq-clips` 可以指定任何資料夾、`--hq-label` 改標籤文字，所以也能拿來並排比較不同設定（例如下面的 H3 格式）。
+
+## 放大到 1080p 與局部修正（選用）
+
+### 0.6 生成 → RealESRGAN 放大
+
+畫質最好、也最划算的組合是 **0.6、Turbo 8 步生成，再用 RealESRGAN 放大到 1920×1088**。比直接用 20 步快一半以上，細節更銳利。
+
+```
+python upscale_clips.py --src let_me_stay_mv_hq --dst let_me_stay_mv_final
+python upscale_clips.py --src let_me_stay_mv_hq_lipsync --dst let_me_stay_mv_final_lip   # 對嘴段落也要放大
+python assemble_mv.py --project projects/我的歌 --subs --clips <ComfyUI>/output/let_me_stay_mv_final        --lipsync 4,5,12 --lipsync-clips <ComfyUI>/output/let_me_stay_mv_final_lip
+```
+
+- 需要 `models/upscale_models/RealESRGAN_x4.pth`；一段一段送，已放大的段落會跳過
+- 實測（RTX 3090、每段 10 秒）：0.6＋8 步生成約 13 分鐘，放大約 10.5 分鐘；29 段全部約 11 小時，適合整晚跑
+
+### 只修某一鏡：插入片段
+
+整段重跑常常修好一個地方、又壞了另一個地方。只有某一鏡出錯（多一根手指、紅線綁錯手指、表情不對）時，比較穩的做法是：
+
+1. 另外生成一支**只有那一鏡**的短片
+   - 細節要放在特定位置（例如紅線綁在左手無名指）時，純文字提示詞幾乎做不到。先修好一張關鍵幀（圖片編輯模型修手、自己畫上紅線），**同一張圖當首幀和尾幀**丟給 H3，動作寫輕微就好（風吹、光影流動、鏡頭慢推）
+   - 手部特寫提示詞加上「只有這一隻手、每隻手五根手指、手上沒有其他東西」，霓虹場景再加「手保持自然膚色、不發光」
+2. 一樣放大到 1080p
+3. 用 `overlay_inserts.py` 蓋回原段落的指定時間：
+
+```
+python overlay_inserts.py fixes.json
+```
+
+```json
+{"base": "redline_mv_final", "out": "redline_mv_fix",
+ "shots": {"14": [["vid", "redline_fix_14/shot_14_00001_.mp4", 0.0, 3.058]],
+           "25": [["crop", [373, 0, 1094, 620], 0.0, 4.167],
+                  ["vid", "redline_fix_25/shot_25_00001_.mp4", 4.167, 6.3]]}}
+```
+
+- `vid`：插入會動的影片（推薦）；`img`：圖片慢推近；`crop`：裁切放大，把畫面邊緣的錯誤裁掉
+- 插入的起訖要**對準原片實際的換鏡點**。H3 換鏡常比提示詞寫的時間早或晚一點，多 0.1 秒就會閃到下一鏡。可以這樣找換鏡點：
+  `ffmpeg -i shot_25_00001_.mp4 -vf "select='gt(scene,0.2)',showinfo" -f null - 2>&1 | grep pts_time`
+- 盡量不要用 `img`：靜止圖片一插進去，觀眾馬上看得出「畫面停住了」，前後接起來也會像在跳
+- 剪輯時加 `--version-notes 每段版本.md`（每行 `14=v8 修正`），看片版的標籤會寫出每段用的是哪一版
 
 ---
 
@@ -407,7 +451,9 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 - `--lipsync 9,22`：這幾段換成 `_lipsync` 資料夾裡的對嘴版（`--lipsync all` = 有對嘴版的全部換）；左上角標籤會標「對嘴」
 - `--hq 4,12`：這幾段換成 `<資料夾>_hq`（或 `--hq-clips` 指定的資料夾）的版本，標籤改成金底；`--hq-label` 改標籤文字、`--hq-note 4=20步` 加附註。和 `--lipsync` 一起用時，會用 `<高畫質資料夾>_lipsync` 的對嘴版
 - 1920×1080、24fps、H.264 + AAC 320k，開頭淡入、結尾淡出
-- ComfyUI output 位置預設 `~/Documents/ComfyUI/output`，可用環境變數 `COMFYUI_OUTPUT` 或 `--comfy-output` 指定
+- `--clips` 指定片段資料夾（例如放大後的 `_final`）、`--lipsync-clips` 指定對嘴片段資料夾
+- `--version-notes 檔案`：看片版標籤顯示每段的版本說明；含 `--gold-match` 字樣（預設「0.6,高畫質」）的段落用金底
+- ComfyUI output 位置：環境變數 `COMFYUI_OUTPUT` → Comfy Desktop 設定的輸出資料夾 → `~/Documents/ComfyUI/output`，也可用 `--comfy-output` 指定（輸出資料夾搬到別的磁碟也不用改）
 - 其他選項：`--fontsize 34`、`--marginv 10`（字幕大小和高度）、`--size native`
 
 ---
@@ -422,6 +468,9 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `build_lipsync_workflow.py` | 指定段落 → 對嘴版 ComfyUI 工作流程 |
 | `assemble_mv.py` | 生成的片段 + 原曲 → 完整 MV |
 | `contact_sheet.py` | 每段抽畫面拼成縮圖表，挑對嘴段落或檢查整支片用 |
+| `upscale_clips.py` | 用 ComfyUI 的 RealESRGAN 把片段放大到 1920×1088 |
+| `overlay_inserts.py` | 把修好的插入片段蓋回原段落的指定時間 |
+| `comfy_paths.py` | 自動找 ComfyUI 的 input／output 資料夾 |
 | `templates/MiniMaxH3_本機_範本.json` | ComfyUI 工作流程範本（全部內建節點） |
 | `templates/object_info_lipsync.json` | 對嘴工作流程用到的節點定義快照（連不到 ComfyUI 時使用） |
 | `examples/汪洋/` | 完整範例：分鏡表、提示詞、字幕、工作流程 |

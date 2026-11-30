@@ -5,7 +5,9 @@
   python contact_sheet.py <專案資料夾> --lipsync       # 對嘴版（_lipsync 資料夾）
 輸出：<專案>/縮圖表_1.jpg、縮圖表_2.jpg…（每張 10 段）和 縮圖表.md（段落、歌詞、建議）
 """
-import argparse, json, os, re, subprocess, tempfile
+import argparse, json, os, re, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from comfy_paths import comfy_output
 
 FONT = "C\\:/Windows/Fonts/arial.ttf" if os.name == "nt" else "DejaVuSans"
 
@@ -24,7 +26,7 @@ def newest(clips):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project")
-    ap.add_argument("--comfy-output", default=os.environ.get("COMFYUI_OUTPUT", os.path.expanduser("~/Documents/ComfyUI/output")))
+    ap.add_argument("--comfy-output", default=comfy_output())
     ap.add_argument("--clips", default=None)
     ap.add_argument("--lipsync", action="store_true")
     ap.add_argument("--per-sheet", type=int, default=10)

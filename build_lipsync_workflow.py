@@ -289,11 +289,13 @@ def lipsync_prompt_h3(shot, cuts_sec, cfg, singer=None, extra_ref=False):
 
 # ---------------------------------------------------------------- 素材
 def comfy_input_dir():
-    return os.environ.get("COMFYUI_INPUT", os.path.expanduser(os.path.join("~", "Documents", "ComfyUI", "input")))
+    from comfy_paths import comfy_input
+    return comfy_input()
 
 
 def comfy_output_dir():
-    return os.environ.get("COMFYUI_OUTPUT", os.path.expanduser(os.path.join("~", "Documents", "ComfyUI", "output")))
+    from comfy_paths import comfy_output
+    return comfy_output()
 
 
 def find_song(project, song_arg):

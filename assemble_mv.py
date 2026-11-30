@@ -14,6 +14,8 @@
 同一段有多個檔案（重抽過）時，自動用編號最大的那一個。
 """
 import argparse, json, os, platform, re, shutil, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from comfy_paths import comfy_output
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAT = re.compile(r"shot_(\d{2})_(\d+)_?\.(mp4|mov|mkv|webm)$", re.I)
@@ -37,8 +39,8 @@ def main():
     ap.add_argument("--project", default=None,
                     help="新歌的專案資料夾（projects/某首歌）：自動使用裡面的 shots.json、lyrics.srt、音樂檔")
     ap.add_argument("--comfy-output",
-                    default=os.environ.get("COMFYUI_OUTPUT", os.path.expanduser(os.path.join("~", "Documents", "ComfyUI", "output"))),
-                    help="ComfyUI 的 output 資料夾（預設：環境變數 COMFYUI_OUTPUT，或 ~/Documents/ComfyUI/output）")
+                    default=comfy_output(),
+                    help="ComfyUI 的 output 資料夾（預設：環境變數 COMFYUI_OUTPUT → Comfy Desktop 設定的輸出資料夾 → ~/Documents/ComfyUI/output）")
     ap.add_argument("--clips", default=None, help="放 shot_XX 影片的資料夾")
     ap.add_argument("--song", default=None, help="原曲 mp3")
     ap.add_argument("--out", default=None)
@@ -60,6 +62,10 @@ def main():
     ap.add_argument("--hq-clips", default=None, help="高畫質版資料夾（預設：片段資料夾名稱加 _hq）")
     ap.add_argument("--hq-label", default="高畫質", help="替換段落的標籤文字（預設「高畫質」；例如「H3格式」）")
     ap.add_argument("--hq-note", default="", help="個別段落的附註，例如 10=8步,13=8步（會加在標籤後面）")
+    ap.add_argument("--version-notes", default=None,
+                    help="每段的版本說明檔（成品段落清單.md 的表格，最後一欄是版本；或每行 05=0.6＋光影＋放大），標籤會顯示這段用的版本")
+    ap.add_argument("--gold-match", default="0.6,高畫質",
+                    help="版本說明含這些字的段落，標籤用金色底（逗號分隔）")
     ap.add_argument("--crf", type=int, default=18)
     a = ap.parse_args()
 
@@ -131,10 +137,24 @@ def main():
     else:
         W, H = map(int, a.size.lower().split("x"))
 
+    vnotes = {}
+    if a.version_notes:
+        for line in open(a.version_notes, encoding="utf-8"):
+            line = line.strip()
+            m = re.match(r"\|\s*(\d+)\s*\|.*\|\s*([^|]+?)\s*\|$", line)
+            m = m or re.match(r"(\d+)\s*=\s*(.+)$", line)
+            if m:
+                vnotes[int(m.group(1))] = m.group(2).replace("'", "").replace(":", "：")
+    golds = [g for g in a.gold_match.split(",") if g]
+
     def label(sid):
         if not a.labels:
             return ""
-        if sid in clips:
+        gold = sid in hq_used
+        if sid in vnotes:
+            gold = gold or any(g in vnotes[sid] for g in golds)
+            txt = f"第 {sid:02d} 段  ·  {vnotes[sid]}" + ("  ·  對嘴" if sid in lip_used else "")
+        elif sid in clips:
             ver = PAT.search(os.path.basename(clips[sid])).group(2)
             note = dict(x.split("=", 1) for x in a.hq_note.split(",") if "=" in x)
             tags = (f"{a.hq_label}{('(' + note[str(sid)] + ')') if str(sid) in note else ''} " if sid in hq_used else "") + ("對嘴 " if sid in lip_used else "")
@@ -145,7 +165,7 @@ def main():
         fs = round(H * 0.04)
         return (f",drawtext=fontfile='{fontfile}':text='{txt}':x={round(H*0.03)}:y={round(H*0.03)}:"
                 f"fontsize={fs}:fontcolor=white:box=1:"
-                f"boxcolor={'0xB8860B@0.85' if sid in hq_used else 'black@0.55'}:boxborderw={round(fs*0.35)}")
+                f"boxcolor={'0xB8860B@0.85' if gold else 'black@0.55'}:boxborderw={round(fs*0.35)}")
 
     args = [ff, "-hide_banner", "-y"]
     filt = []
