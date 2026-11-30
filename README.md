@@ -333,8 +333,21 @@ python assemble_mv.py --project projects/我的歌 --subs --clips <ComfyUI>/outp
 ```
 
 - 需要 `models/upscale_models/` 裡有放大模型；一段一段送，已放大的段落會跳過
-- **建議放 2 倍模型 `RealESRGAN_x2plus.pth`**：1056×608 → 1920×1088 只需要約 1.8 倍，4 倍模型會先放到 4224×2432 再縮回來，多算很多。`--model auto`（預設）有 2 倍模型就用 2 倍，沒有才用 `RealESRGAN_x4.pth`；`run_mv.py` 用 `--upscale-model` 指定
-- 實測（RTX 3090、每段 10 秒、x4 模型）：0.6＋8 步生成約 13 分鐘，放大約 10.5 分鐘；29 段全部約 11 小時，適合整晚跑
+- **建議放 2 倍模型 `RealESRGAN_x2plus.pth`**（[官方下載](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth)，約 64 MB）：1056×608 → 1920×1088 只需要約 1.8 倍，4 倍模型會先放到 4224×2432 再縮回來，多算很多。`--model auto`（預設）有 2 倍模型就用 2 倍，沒有才用 `RealESRGAN_x4.pth`；`run_mv.py` 用 `--upscale-model` 指定
+- 實測（RTX 3090，同一段片各跑一次）：
+
+  | 片段 | x2plus | x4 | 快幾倍 |
+  |---|---|---|---|
+  | 實拍風 3 秒 | 53 秒 | 234～245 秒 | 約 4.5 倍 |
+  | 2D 動畫 2 秒 | 44 秒 | 194 秒 | 約 4.4 倍 |
+  | 換算每段 10 秒 | 約 3 分鐘 | 約 10.5～13 分鐘 | |
+
+- 畫質（左 x2plus、右 x4，局部放大）：兩者很接近（SSIM 0.956）。**實拍風** x2 保留較多細節（頭髮、布料花紋），x4 稍微抹平；**2D 動畫** x4 色塊更平整乾淨，x2 會連源片的小雜點一起保留。動畫風想要最乾淨的賽璐璐感可以指定 `--model RealESRGAN_x4.pth`，差別不大，時間差很多
+
+  ![實拍風 x2 vs x4](docs/images/upscale_x2_vs_x4_real.jpg)
+  ![2D 動畫 x2 vs x4](docs/images/upscale_x2_vs_x4_anime.jpg)
+
+- 整支時間（29 段、0.6＋8 步生成約 13 分鐘）：放大用 x4 全部約 11 小時，用 x2 約 7.5 小時
 
 ### 只修某一鏡：插入片段
 
