@@ -1,5 +1,5 @@
 {
- "id": "5e094afd-2668-4edc-8c73-abf5d6a5a2ef",
+ "id": "e059fbb2-ce6d-4dd7-945c-242872147cc0",
  "revision": 0,
  "last_node_id": 8,
  "last_link_id": 7,
@@ -25,7 +25,7 @@
     "cnr_id": "comfy-core"
    },
    "widgets_values": [
-    "## 放大到 1080p（RealESRGAN）\n\n**用途**：把 H3 生成的 0.6（1056×608）影片放大成 1920×1088，細節更銳利。\n\n**步驟**\n1. 左邊 **Load Video** 按 upload 選一支影片（或把影片放進 ComfyUI 的 input 資料夾後從清單選）\n2. 按 **Run**\n3. 成品在 `output/upscaled/clip_00001_.mp4`（要改資料夾就改 Save Video 的檔名）\n\n**需要**：`models/upscale_models/RealESRGAN_x4.pth`\n\n**邏輯**：拆成一張張畫面 → 每張用 RealESRGAN 放大 4 倍 → 用 lanczos 縮回 1920×1088（置中裁切）→ 接回原本的聲音、24 fps 存成影片。\nRTX 3090 上一段 10 秒約 10 分鐘。整批放大請用 `upscale_clips.py` 或 `run_mv.py`。"
+    "## 放大到 1080p（RealESRGAN）\n\n**用途**：把 H3 生成的 0.6（1056×608）影片放大成 1920×1088，細節更銳利。\n\n**步驟**\n1. 左邊 **Load Video** 按 upload 選一支影片（或把影片放進 ComfyUI 的 input 資料夾後從清單選）\n2. 按 **Run**\n3. 成品在 `output/upscaled/clip_00001_.mp4`（要改資料夾就改 Save Video 的檔名）\n\n**需要**：`models/upscale_models/RealESRGAN_x4.pth`。有 `RealESRGAN_x2plus.pth` 的話，在 **RealESRGAN** 節點換成它，快很多（只需要放大約 1.8 倍）\n\n**邏輯**：拆成一張張畫面 → 每張用 RealESRGAN 放大 4 倍 → 用 lanczos 縮回 1920×1088（置中裁切）→ 接回原本的聲音、24 fps 存成影片。\nRTX 3090 上一段 10 秒約 10 分鐘。整批放大請用 `upscale_clips.py` 或 `run_mv.py`。"
    ],
    "title": "說明"
   },

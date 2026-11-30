@@ -57,12 +57,34 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
   - 正式段落、對嘴段落
   - 要修的鏡頭：關鍵幀、提示詞、起訖秒數
 - **已經有成品的段落都會跳過**，中途斷掉的話，重跑同一行就會接著做
-- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`
-- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點
+- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`（看門狗在 `comfy_client.py`，見下面「看門狗怎麼判斷卡住」）
+- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點；起訖已經手動對好的，加 `"snap": false`
+- 提示詞很長、很多鏡頭共用同一段風格描述時，寫進 `"vars"`，提示詞裡用 `{STYLE}` 引用
+- `"notes_from"` 讀上一版的段落說明，看片版的標籤會接著上一版寫
 - `--dry-run` 只列出會做哪些事
 - 關鍵幀（修手、畫上指定的細節）還是要人來做：看完畫面再決定改哪裡，存成圖片寫進 `mv.json`，其他交給程式
 - 輸出資料夾：`<name>_draft`、`_hq`、`_hq_lipsync`、`_final`、`_final_lip`、`_fix_<key>`、`_fixup_<key>`、`_out`、`_out_lip`
 - 用 `templates/MiniMaxH3_api.json`（API 格式的 H3 文生影／圖生影工作流程）直接送 ComfyUI，不用先在瀏覽器裡開工作流程
+
+### 一輪一輪修正
+
+看完片要修幾個鏡頭，不用複製腳本，只改 `mv.json`：
+
+1. `folders.final`、`folders.final_lip` 改成上一輪的 `out`、`out_lip`（這一輪疊在上一輪的成品上）
+2. `folders.out`、`out_lip`、`fix_raw`、`fix_up` 換成這一輪的新名字，例如 `redline_v9_cut`、`redline_v9_up_{key}`
+3. `fixes` 換成這一輪要修的鏡頭；`notes_from` 指到上一輪的 `版本說明_v8.md`
+4. `python run_mv.py 專案資料夾 --stages fix,cut --version v9`
+
+實例：《紅線斷了》v8 就是用這種 `mv.json` 重剪的，跟原本手寫三支腳本剪出來的成品逐格相同。
+
+### 看門狗怎麼判斷卡住
+
+`run_mv.py`、`upscale_clips.py` 都用 `comfy_client.py` 送工作：
+
+- 送出前先等佇列空下來，不會疊工作
+- **排隊的時間不算**：前面有別的工作時，從這個工作真的開始執行才計時
+- 第一步太久（預設 25 分鐘，載入模型可能很慢）、步與步之間太久（預設 10 分鐘）、總時間太久 → 判定卡住
+- 卡住時**只處理自己的工作**：從佇列刪掉，正在跑的是它才中斷，再等 ComfyUI 空下來才送下一個
 
 ## 在 ComfyUI 裡手動操作：放大、關鍵幀圖生影
 
@@ -310,8 +332,9 @@ python upscale_clips.py --src let_me_stay_mv_hq_lipsync --dst let_me_stay_mv_fin
 python assemble_mv.py --project projects/我的歌 --subs --clips <ComfyUI>/output/let_me_stay_mv_final        --lipsync 4,5,12 --lipsync-clips <ComfyUI>/output/let_me_stay_mv_final_lip
 ```
 
-- 需要 `models/upscale_models/RealESRGAN_x4.pth`；一段一段送，已放大的段落會跳過
-- 實測（RTX 3090、每段 10 秒）：0.6＋8 步生成約 13 分鐘，放大約 10.5 分鐘；29 段全部約 11 小時，適合整晚跑
+- 需要 `models/upscale_models/` 裡有放大模型；一段一段送，已放大的段落會跳過
+- **建議放 2 倍模型 `RealESRGAN_x2plus.pth`**：1056×608 → 1920×1088 只需要約 1.8 倍，4 倍模型會先放到 4224×2432 再縮回來，多算很多。`--model auto`（預設）有 2 倍模型就用 2 倍，沒有才用 `RealESRGAN_x4.pth`；`run_mv.py` 用 `--upscale-model` 指定
+- 實測（RTX 3090、每段 10 秒、x4 模型）：0.6＋8 步生成約 13 分鐘，放大約 10.5 分鐘；29 段全部約 11 小時，適合整晚跑
 
 ### 只修某一鏡：插入片段
 
@@ -446,7 +469,7 @@ RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoC
   - **Comfy Desktop 新版**的啟動參數存在 `%APPDATA%\Comfy Desktop\installations.json` 的 `launchArgs`，不是 ComfyUI 設定裡的 `Comfy.Server.LaunchArgs`。
   - 要改的話，先完全關掉 Desktop 再改，改完確認啟動紀錄（`user/comfyui_8000.log` 的 `Args:`）裡有這個參數。
 - **生成卡住**：遇過一次，取樣第一步就卡了 46 分鐘（使用率 100%、沒有報錯）。重開 ComfyUI 就恢復正常。
-  - 排大量工作時，建議一段一段送，並加看門狗：例如第一步超過 3～7 分鐘沒進展就自動中斷。
+  - 排大量工作時，建議一段一段送，並加看門狗：例如第一步超過 3～7 分鐘沒進展就自動中斷。`run_mv.py`、`upscale_clips.py` 已經內建（`comfy_client.py`）。
 
 ---
 
@@ -560,6 +583,7 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `upscale_clips.py` | 用 ComfyUI 的 RealESRGAN 把片段放大到 1920×1088 |
 | `overlay_inserts.py` | 把修好的插入片段蓋回原段落的指定時間 |
 | `comfy_paths.py` | 自動找 ComfyUI 的 input／output 資料夾 |
+| `comfy_client.py` | 送工作給 ComfyUI＋看門狗＋放大工作流程（共用） |
 | `run_mv.py` | 一行跑完：草稿 → 正式 → 對嘴 → 放大 → 修正 → 剪輯 |
 | `templates/MiniMaxH3_api.json` | API 格式的 H3 工作流程（run_mv.py 直接送出用） |
 | `examples/mv.json` | run_mv.py 設定檔範例 |

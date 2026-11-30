@@ -30,7 +30,9 @@
     "25": [{"crop": [373, 0, 1094, 620], "start": 0, "end": 4.281},
            {"key": "25h", "first": "首幀/hand_25.png", "prompt": "...", "start": 4.281, "end": 6.3}]
   },
-  "notes": {"14": "修正手指"}         // 看片版標籤的附註，可省略
+  "notes": {"14": "修正手指"},        // 看片版標籤的附註，可省略
+  "notes_from": "版本說明_v7.md",     // 先讀上一版的段落說明（每行 06=說明），可省略
+  "vars": {"STYLE": "2D hand-drawn anime ..."}   // 提示詞裡的 {STYLE} 會換成這段文字，可省略
 }
 fixes 的 start / end（秒；end 為 null＝到片尾）會自動對齊到 0.5 秒內最近的換鏡點，避免閃到下一鏡；
 不要對齊就加 "snap": false。
@@ -38,17 +40,20 @@ fixes 的 start / end（秒；end 為 null＝到片尾）會自動對齊到 0.5 
 "folders" 可以覆寫任一個輸出資料夾名稱（draft/hq/hq_lip/final/final_lip/out/out_lip/fix_raw/fix_up，
 fix_raw、fix_up 可用 {key}），方便接手舊專案已經跑好的資料夾；"fix_base": {"25": "資料夾"} 指定某段修正用的底片資料夾。
 """
-import argparse, glob, json, os, re, shutil, subprocess, sys, time, urllib.request, uuid
+import argparse, glob, json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from comfy_paths import comfy_input, comfy_output
+from comfy_client import Comfy, upscale_graph
 
 API = "http://127.0.0.1:8000"
 OUT, INP = comfy_output(), comfy_input()
 ENV = dict(os.environ, PYTHONIOENCODING="utf-8")
 LOG = None
 DRY = False
+C = None          # Comfy 連線（main 裡建立）
+UP_MODEL = "RealESRGAN_x4.pth"
 
 
 def log(m):
@@ -58,73 +63,8 @@ def log(m):
         open(LOG, "a", encoding="utf-8").write(line + "\n")
 
 
-def call(path, data=None):
-    req = urllib.request.Request(API + path, data=json.dumps(data).encode() if data is not None else None,
-                                 headers={"Content-Type": "application/json"})
-    return json.loads(urllib.request.urlopen(req, timeout=30).read() or b"{}")
-
-
-def wait_idle():
-    while True:
-        try:
-            q = call("/queue")
-            if not q["queue_running"] and not q["queue_pending"]:
-                return
-            log("ComfyUI 還有工作在跑，等 1 分鐘")
-        except Exception:
-            log("連不到 ComfyUI，等 1 分鐘")
-        time.sleep(60)
-
-
-def run_job(prompt, name, first_limit=1500, step_limit=600, job_limit=75 * 60):
-    """送一個工作並監看，成功回傳 True。"""
-    if DRY:
-        log(f"[dry-run] {name}"); return True
-    try:
-        import websocket
-    except ImportError:
-        websocket = None
-    cid = "run-mv-" + uuid.uuid4().hex[:12]
-    ws = None
-    if websocket:
-        try:
-            ws = websocket.create_connection(API.replace("http", "ws") + f"/ws?clientId={cid}", timeout=10)
-        except Exception:
-            ws = None
-    pid = call("/prompt", {"prompt": prompt, "client_id": cid})["prompt_id"]
-    t0 = last = time.time(); steps = 0
-    while True:
-        if ws:
-            try:
-                m = ws.recv()
-                if isinstance(m, str):
-                    d = json.loads(m)
-                    if d["type"] in ("progress", "executing", "executed") and d["data"].get("prompt_id", pid) == pid:
-                        last = time.time()
-                        if d["type"] == "progress":
-                            steps = d["data"]["value"]
-            except Exception as e:
-                if not type(e).__name__.endswith("TimeoutException"):
-                    ws = None
-        else:
-            time.sleep(10)
-        h = call(f"/history/{pid}").get(pid)
-        if h:
-            ok = h["status"].get("status_str") == "success"
-            log(f"{name}：{'完成' if ok else '失敗'}（{time.time() - t0:.0f} 秒）")
-            if ws: ws.close()
-            return ok
-        now = time.time()
-        try:  # 還在排隊（前面有別的工作）就不算時間
-            if any(it[1] == pid for it in call("/queue")["queue_pending"]):
-                t0 = last = now; continue
-        except Exception:
-            pass
-        if (ws is not None and now - last > (first_limit if steps == 0 else step_limit)) or now - t0 > job_limit:
-            log(f"{name}：卡住（{steps} 步、{now - t0:.0f} 秒）→ 中斷、跳過")
-            call("/interrupt", {"prompt_id": pid}); call("/queue", {"delete": [pid]}); time.sleep(20)
-            if ws: ws.close()
-            return False
+def run_job(prompt, name, **kw):
+    return C.run_job(prompt, name, **kw)
 
 
 def newest(folder, s):
@@ -173,14 +113,7 @@ def upscale(s, src, folder, tag):
     name = f"runmv_up_{tag}.mp4"
     if not DRY:
         shutil.copy(src, os.path.join(INP, name))
-    g = {"1": {"class_type": "LoadVideo", "inputs": {"file": name}},
-         "2": {"class_type": "GetVideoComponents", "inputs": {"video": ["1", 0]}},
-         "3": {"class_type": "UpscaleModelLoader", "inputs": {"model_name": "RealESRGAN_x4.pth"}},
-         "4": {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["3", 0], "image": ["2", 0]}},
-         "5": {"class_type": "ImageScale", "inputs": {"image": ["4", 0], "upscale_method": "lanczos", "width": 1920, "height": 1088, "crop": "center"}},
-         "6": {"class_type": "CreateVideo", "inputs": {"images": ["5", 0], "fps": 24.0}},
-         "7": {"class_type": "SaveVideo", "inputs": {"video": ["6", 0], "filename_prefix": f"{folder}/shot_{s:02d}",
-                                                     "format": "auto", "format.codec": "auto", "codec": "auto"}}}
+    g = upscale_graph(name, f"{folder}/shot_{s:02d}", UP_MODEL)
     return run_job(g, f"放大 第 {s:02d} 段（{tag}）", first_limit=1800, step_limit=1800, job_limit=40 * 60)
 
 
@@ -205,7 +138,7 @@ def overlay(src, ops, out):
 
 
 def main():
-    global LOG, DRY, API
+    global LOG, DRY, API, C, UP_MODEL
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project")
     ap.add_argument("--config", default="mv.json")
@@ -213,6 +146,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--api", default=API)
     ap.add_argument("--version", default="", help="成品檔名後綴，例如 v2 → 歌名_MV_v2.mp4")
+    ap.add_argument("--upscale-model", default="auto", help="放大模型；auto＝有 RealESRGAN_x2plus 就用（快很多），否則 x4")
     a = ap.parse_args()
     API, DRY = a.api, a.dry_run
     P = os.path.abspath(a.project)
@@ -229,13 +163,25 @@ def main():
     F.update(cfg.get("folders", {}))
     HQ = ALL if cfg.get("shots", "all") == "all" else sorted(cfg["shots"])
     LIP = sorted(cfg.get("lipsync", []))
-    fixes = {int(k): v for k, v in cfg.get("fixes", {}).items()}
+    V = cfg.get("vars", {})
+
+    def expand(t):  # 提示詞裡的 {變數}，變數裡也可以再用變數
+        for _ in range(3):
+            for k, v in V.items():
+                t = t.replace("{" + k + "}", v)
+        return t
+    fixes = {int(k): [dict(op, prompt=expand(op["prompt"])) if "prompt" in op else op for op in v]
+             for k, v in cfg.get("fixes", {}).items()}
     sec = lambda s: max(cfg.get("clip_seconds", 10), round(shots[s].get("duration", 0) + 0.3, 1))
     tpl = json.load(open(os.path.join(HERE, "templates", "MiniMaxH3_api.json"), encoding="utf-8"))
     gpu = any(x in stages for x in ("draft", "hq", "lip", "up", "fix"))
     log(f"=== run_mv {os.path.basename(P)}：{','.join(stages)}{'（dry-run）' if DRY else ''} ===")
+    C = Comfy(API, log=log, dry=DRY)
     if gpu and not DRY:
-        wait_idle()
+        C.wait_idle()
+    if any(x in stages for x in ("up", "fix")):
+        UP_MODEL = C.pick_upscale_model(a.upscale_model) if not DRY else a.upscale_model
+        log(f"放大模型：{UP_MODEL}")
 
     if "draft" in stages:
         for s in ALL:
@@ -272,6 +218,10 @@ def main():
                 upscale(s, newest(F["hq_lip"], s), F["final_lip"], f"{name}_lip_{s:02d}")
 
     notes = {s: "0.6＋放大" for s in ALL if newest(F["final"], s)}
+    if cfg.get("notes_from"):
+        for line in open(os.path.join(P, cfg["notes_from"]), encoding="utf-8"):
+            if "=" in line and line.split("=", 1)[0].strip().isdigit():
+                k, v = line.split("=", 1); notes[int(k)] = v.strip()
     notes.update({int(k): v for k, v in cfg.get("notes", {}).items()})
     clips, clips_lip = F["final"], F["final_lip"]
 
@@ -316,7 +266,7 @@ def main():
             if real and not DRY:
                 overlay(base, real, os.path.join(OUT, dst_dir, f"shot_{s:02d}_00001_.mp4"))
             log(f"第 {s:02d} 段疊回：" + "、".join(f"{o.get('key', 'crop')} {o['start']:.3f}–{'尾' if o['end'] is None else format(o['end'], '.3f')}" for o in real))
-            notes[s] = cfg.get("notes", {}).get(str(s), "修正")
+            notes[s] = {int(k): v for k, v in cfg.get("notes", {}).items()}.get(s, "修正")
         clips, clips_lip = F["out"], F["out_lip"]
     elif "cut" in stages and os.path.isdir(os.path.join(OUT, F["out"])) and fixes:
         clips, clips_lip = F["out"], F["out_lip"]

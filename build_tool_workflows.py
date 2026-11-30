@@ -31,7 +31,7 @@ UPSCALE_NOTE = """## 放大到 1080p（RealESRGAN）
 2. 按 **Run**
 3. 成品在 `output/upscaled/clip_00001_.mp4`（要改資料夾就改 Save Video 的檔名）
 
-**需要**：`models/upscale_models/RealESRGAN_x4.pth`
+**需要**：`models/upscale_models/RealESRGAN_x4.pth`。有 `RealESRGAN_x2plus.pth` 的話，在 **RealESRGAN** 節點換成它，快很多（只需要放大約 1.8 倍）
 
 **邏輯**：拆成一張張畫面 → 每張用 RealESRGAN 放大 4 倍 → 用 lanczos 縮回 1920×1088（置中裁切）→ 接回原本的聲音、24 fps 存成影片。
 RTX 3090 上一段 10 秒約 10 分鐘。整批放大請用 `upscale_clips.py` 或 `run_mv.py`。"""
