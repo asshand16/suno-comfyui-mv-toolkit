@@ -7,7 +7,7 @@
 <p align="center"><img src="docs/images/highlights.gif" width="560" alt="《汪洋》MV 精華片段"></p>
 
 <p align="center"><img src="docs/images/shots_grid.jpg" alt="《汪洋》第 01～10 段畫面"></p>
-<p align="center"><sub>範例《汪洋》（3:58、27 段）的前 10 段，每段 10 秒、736×416、每段約 5 分鐘</sub></p>
+<p align="center"><sub>範例《汪洋》（3:58、27 段）的前 10 段，每段 10 秒、736×416、生成一段約 5 分鐘</sub></p>
 
 ---
 
@@ -26,6 +26,7 @@
 - [風格與畫質測試紀錄](#風格與畫質測試紀錄)
 - [各步驟細節](#各步驟細節)
 - [檔案](#檔案)
+- [授權提醒](#授權提醒)
 
 ---
 
@@ -190,7 +191,7 @@ python assemble_mv.py --project projects/我的歌 --subs                       
 
 ### Step 7　看片、修正
 
-看片版每段左上角都有段號和版本。把要改的段號和想要的樣子記下來，照下一節「看片 → 修正」改設定、再跑一輪。
+把要改的段號和想要的樣子記下來，照下一節「看片 → 修正」改設定、再跑一輪。
 
 ---
 
@@ -245,7 +246,7 @@ python run_mv.py projects/讓我留下來 --stages hq,lip,up,fix,cut --version v
 - **「一片一片」要寫出順序**：「花瓣飛出窗外」會變成一團或完全沒有；寫「第一片先飄出去，接著第二片、第三片……一片接一片」才會一片一片出現
 - **道具、人物的外型每段都要寫**：H3 不知道其他段長什麼樣。第 12 段少了面具的定義，就自己生了一款全臉面具。把 `Characters:` 那一行的定義原封不動寫進每一段，必要時再加一句否定（「不是全臉面具，嘴巴不會被遮住」）
 - **提示詞對了還是不對，就換種子**：種子是 `20261125 + 段號×1000 + reroll`，同一段沒改 `reroll` 會用同一顆種子。改了提示詞構圖還是很像上一版時，`reroll` +1
-- **只有零點幾秒多出來的東西，用剪輯修**：重新生成可能修好這裡、壞了那裡。先找換鏡點，把前一鏡放慢一點蓋過去，對嘴段落的嘴型也不會動到：
+- **只有零點幾秒多出來的東西，用剪輯修**：先找換鏡點，把前一鏡放慢一點蓋過去，對嘴段落的嘴型也不會動到：
 
   ```
   # 1. 找換鏡點（秒）
@@ -275,22 +276,28 @@ python run_mv.py projects/我的歌                          # 2. 0.6 正式版 
 python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完片，修幾個鏡頭再剪一版
 ```
 
-- 設定寫在專案的 `mv.json`，範例見 [`examples/mv.json`](examples/mv.json)，欄位說明在 `run_mv.py` 開頭：
-  - 正式段落、對嘴段落
-  - 要修的鏡頭：關鍵幀、提示詞、起訖秒數
-- **已經有成品的段落都會跳過**，中途斷掉的話，重跑同一行就會接著做
-- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`（看門狗在 `comfy_client.py`，見下面「看門狗怎麼判斷卡住」）
-- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點；起訖已經手動對好的，加 `"snap": false`
-- 提示詞很長、很多鏡頭共用同一段風格描述時，寫進 `"vars"`，提示詞裡用 `{STYLE}` 引用
-- `"notes_from"` 讀上一版的段落說明，看片版的標籤會接著上一版寫
-- `--dry-run` 只列出會做哪些事
-- `"title"`：成品檔名用的歌名；`"reroll"`：換種子重抽（正式和對嘴都套用）
+設定寫在專案的 `mv.json`，範例見 [`examples/mv.json`](examples/mv.json)，完整欄位說明在 `run_mv.py` 開頭。
+
+**mv.json 欄位**
+- 正式段落、對嘴段落；要修的鏡頭：關鍵幀、提示詞、起訖秒數
+- `"title"`：成品檔名用的歌名
+- `"reroll"`：換種子重抽（正式和對嘴都套用）
 - `"base"`：這一輪只重做部分段落時，其餘段落從哪個資料夾拿（通常是上一輪的 `_cut`、`_cut_lip`）
 - `fixes` 裡的 `{"shift": 0.458}`：整段往前挪（動作比拍子慢時用），片段要比段落長 shift 秒以上
-- 對嘴工作流程會另存成 `對嘴_<name>.json`，不會蓋掉專案裡原本的對嘴工作流程
+- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點；起訖已經手動對好的，加 `"snap": false`
+- `"vars"`：很多鏡頭共用同一段長的風格描述時寫在這裡，提示詞裡用 `{STYLE}` 引用
+- `"notes_from"`：讀上一版的段落說明，看片版的標籤會接著上一版寫
 - 關鍵幀（修手、畫上指定的細節）還是要人來做：看完畫面再決定改哪裡，存成圖片寫進 `mv.json`，其他交給程式
-- 輸出資料夾：`<name>_draft`、`_hq`、`_hq_lipsync`、`_final`、`_final_lip`、`_fix_<key>`、`_fixup_<key>`、`_out`、`_out_lip`
+
+**執行方式**
+- 已經有成品的段落都會跳過，中途斷掉的話，重跑同一行就會接著做
 - 用 `templates/MiniMaxH3_api.json`（API 格式的 H3 文生影／圖生影工作流程）直接送 ComfyUI，不用先在瀏覽器裡開工作流程
+- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`（見下面「看門狗怎麼判斷卡住」）
+- `--dry-run` 只列出會做哪些事
+
+**輸出**
+- 資料夾：`<name>_draft`、`_hq`、`_hq_lipsync`、`_final`、`_final_lip`、`_fix_<key>`、`_fixup_<key>`、`_out`、`_out_lip`
+- 對嘴工作流程會另存成 `對嘴_<name>.json`，不會蓋掉專案裡原本的對嘴工作流程
 
 ### 看門狗怎麼判斷卡住
 
@@ -300,6 +307,8 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 - **排隊的時間不算**：前面有別的工作時，從這個工作真的開始執行才計時
 - 第一步太久（預設 25 分鐘，載入模型可能很慢）、步與步之間太久（預設 10 分鐘；`run_mv.py` 的 0.6 生成和對嘴放寬到 15 分鐘）、總時間太久 → 判定卡住
 - 卡住時**只處理自己的工作**：從佇列刪掉，正在跑的是它才中斷，再等 ComfyUI 空下來才送下一個
+
+---
 
 ## 在 ComfyUI 裡手動操作：放大、關鍵幀圖生影
 
@@ -315,7 +324,7 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 | 縮成 1920×1088 | lanczos 縮回 1080p，置中裁切 |
 | 接回影片 ＋ Save Video | 接回原本的聲音，存到 `output/upscaled/` |
 
-需要 `models/upscale_models/RealESRGAN_x4.pth`。RTX 3090 上一段 10 秒約 10 分鐘。
+需要 `models/upscale_models/RealESRGAN_x4.pth`。RTX 3090 上一段 10 秒約 10 分鐘（x4 模型；換成 `RealESRGAN_x2plus.pth` 約 3 分鐘，見下方「放大到 1080p」）。
 
 ### workflows/關鍵幀圖生影.json
 
@@ -357,10 +366,10 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 
 一般段落只看文字生成，人物不會照著歌詞張嘴。對嘴是**第二階段**：所有段落先用一般方式跑完、剪好，看完整支片後，再挑想讓人物開口唱的段落。
 
-對嘴版是**從原本那段片段重新生成**：
+對嘴版是從原本的片段重新生成：
 
 - 自動偵測原片段裡的硬切點，把**第 0 格和每個切點後的第一格**當錨點 → 場景、人物、構圖、剪接點都跟原本一樣
-- 那段的**人聲**（Demucs 從原曲分離、切出 10 秒）錨定在第 0 格 → 動作和嘴型重新生成，跟著歌聲
+- 那段的人聲（Demucs 從原曲分離、切出 10 秒）錨定在第 0 格 → 動作和嘴型重新生成，跟著歌聲
 - 原本的片段永遠保留，對嘴版另存一個資料夾，剪輯時指定才換上
 
 ```
@@ -429,17 +438,19 @@ python assemble_mv.py --project projects/我的歌 --subs --labels --hq 4,10,12 
 |---|---|
 | 0.3、Turbo 8 步（預設） | 約 5 分鐘 |
 | 0.6、Turbo 8 步 | 約 13～14 分鐘 |
-| RealESRGAN 放大到 1080p | 約 10.5 分鐘 |
+| RealESRGAN 放大到 1080p | x2plus 約 3 分鐘；x4 約 10.5 分鐘 |
 | 0.6、20 步 | 約 31 分鐘 |
 | 對嘴 0.6、4 步 | 約 8 分鐘 |
 
 `--hq-clips` 可以指定任何資料夾、`--hq-label` 改標籤文字，所以也能拿來並排比較不同設定（例如下面的 H3 格式）。
 
+---
+
 ## 放大到 1080p 與局部修正（選用）
 
 ### 0.6 生成 → RealESRGAN 放大
 
-畫質最好、也最划算的組合是 **0.6、Turbo 8 步生成，再用 RealESRGAN 放大到 1920×1088**。比直接用 20 步快一半以上，細節更銳利。
+畫質最好、也最划算的組合是 **0.6、Turbo 8 步生成，再用 RealESRGAN 放大到 1920×1088**。時間大約是直接跑 20 步的一半（13＋3 分鐘，對比 31 分鐘），細節更銳利。
 
 ```
 python upscale_clips.py --src let_me_stay_mv_hq --dst let_me_stay_mv_final
@@ -514,7 +525,7 @@ overall_soundscape: Only soft room tone and distant city ambience …
 non_diegetic_music: N/A
 ```
 
-《讓我留下來》12 段的初步比較（同解析度、同 seed）：構圖大致相同，部分鏡頭更貼近分鏡；但也出現新問題（提示詞裡的「面具」被畫成口罩、一段畫面重影）。還需要更多測試才會改成預設。
+《讓我留下來》挑 12 段做初步比較（同解析度、同 seed）：構圖大致相同，部分鏡頭更貼近分鏡；但也出現新問題（提示詞裡的「面具」被畫成口罩、一段畫面重影）。還需要更多測試才會改成預設。
 
 ---
 
@@ -525,7 +536,7 @@ non_diegetic_music: N/A
 ### 2D 動畫風格（H3 格式＋每個鏡頭重申媒材）
 
 <p align="center"><img src="docs/images/style_2d_anime.jpg" width="900" alt="2D 動畫風格測試：8 段畫面"></p>
-<p align="center"><sub>90 年代賽璐璐動畫風、霓虹 synthwave 配色。9 段都維持 2D，沒有跑成寫實或 3D；主角（黑髮、黑外套配暗紅帽T、小指上的紅線）9 段都認得出是同一人</sub></p>
+<p align="center"><sub>90 年代賽璐璐動畫風、霓虹 synthwave 配色。測試的 9 段都維持 2D（圖中是其中 8 段），沒有跑成寫實或 3D；主角（黑髮、黑外套配暗紅帽T、小指上的紅線）9 段都認得出是同一人</sub></p>
 
 做法：`分鏡設定.json` 的 `style` 寫明媒材並排除寫實，另外加 `medium`，`write_prompts.py --format h3` 會在每個 `[Shot N]` 開頭重申一次（MiniMax 官方對非寫實風格的建議）：
 
@@ -565,7 +576,7 @@ crisp cel-shaded shadows with hard clean edges on faces and clothing, high contr
 shadow sides, sharp focus on the characters' faces.
 ```
 
-RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoComponents → UpscaleModelLoader(RealESRGAN_x4) → ImageUpscaleWithModel → ImageScale(1920×1080) → CreateVideo → SaveVideo`。
+RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoComponents → UpscaleModelLoader(RealESRGAN_x4) → ImageUpscaleWithModel → ImageScale(1920×1088) → CreateVideo → SaveVideo`。
 
 **建議組合**：
 
@@ -578,7 +589,7 @@ RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoC
 
 ### 時間估算（每段 10 秒）
 
-0.3、0.6 是實測，其他依「解析度加倍、每步約 3 倍時間」推估：
+0.3、0.6 是實測，其他依實測比例推估：megapixels 加倍，時間約變 3 倍；20 步約是 8 步的 2.2 倍。
 
 | megapixels | 尺寸 | 8 步 | 20 步 |
 |---|---|---|---|
@@ -587,7 +598,7 @@ RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoC
 | 0.5 | 960×544 | 11 分 | 25 分 |
 | 0.6 | 1056×608 | 14 分（實測） | 31 分（實測） |
 | 0.8 | 1216×672 | 22 分 | 51 分 |
-| 1.0 | 1344×768 | 30 分 | 72 分 |
+| 0.98 | 1344×768 | 30 分 | 72 分 |
 
 0.8 以上，顯示卡記憶體可能不夠放 10 秒（243 格），會更慢或失敗，請先跑一段實測。
 
@@ -597,7 +608,7 @@ RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoC
   - **Comfy Desktop 新版**的啟動參數存在 `%APPDATA%\Comfy Desktop\installations.json` 的 `launchArgs`，不是 ComfyUI 設定裡的 `Comfy.Server.LaunchArgs`。
   - 要改的話，先完全關掉 Desktop 再改，改完確認啟動紀錄（`user/comfyui_8000.log` 的 `Args:`）裡有這個參數。
 - **生成卡住**：遇過一次，取樣第一步就卡了 46 分鐘（使用率 100%、沒有報錯）。重開 ComfyUI 就恢復正常。
-  - 排大量工作時，建議一段一段送，並加看門狗：例如第一步超過 3～7 分鐘沒進展就自動中斷。`run_mv.py`、`upscale_clips.py` 已經內建（`comfy_client.py`）。
+  - 排大量工作時，一段一段送，並加看門狗：第一步太久或步與步之間太久就自動中斷。`run_mv.py`、`upscale_clips.py` 已經內建（`comfy_client.py`，預設值見上方「看門狗怎麼判斷卡住」）。
 
 ---
 
@@ -645,7 +656,7 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 以 `templates/MiniMaxH3_本機_範本.json` 為範本，依段數重建提示詞節點。CreateList 一個最多 10 個輸入，所以每 9 段一組再合併（最多 90 段）。改範本（解析度、步數…），之後產生的都會跟著改。
 
 - **解析度**：預設 megapixels 0.3（736×416）；要更清楚改 0.6（1056×608）或 0.98（1344×768），會慢很多
-- **Turbo**：預設 8 步；關掉 = 20 步，畫質好一些，約慢 2.5 倍
+- **Turbo**：預設 8 步；關掉 = 20 步，畫質好一些，約慢 2.2 倍（0.6：14 分 → 31 分）
 
 ### build_lipsync_workflow.py
 
@@ -702,6 +713,8 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `templates/object_info_lipsync.json` | 對嘴工作流程用到的節點定義快照（連不到 ComfyUI 時使用） |
 | `examples/汪洋/` | 完整範例：分鏡表、提示詞、字幕、工作流程 |
 | `docs/` | 本頁的圖片和示範短片 |
+
+---
 
 ## 授權提醒
 
