@@ -21,6 +21,7 @@
 專案資料夾要有 shots.json（prompt 欄位）和 mv.json，mv.json 範例：
 {
   "name": "redline",                 // 輸出資料夾的前綴
+  "title": "紅線斷了",                // 成品檔名用的歌名，省略＝專案資料夾名稱底線前那段
   "shots": "all",                    // 正式段落："all" 或 [1, 2, 5]
   "lipsync": [8, 11, 18],            // 對嘴段落，可省略
   "clip_seconds": 10,                // 每段生成長度（段落比這長時自動加長）
@@ -31,9 +32,12 @@
            {"key": "25h", "first": "首幀/hand_25.png", "prompt": "...", "start": 4.281, "end": 6.3}]
   },
   "notes": {"14": "修正手指"},        // 看片版標籤的附註，可省略
+  "reroll": {"12": 1},               // 換種子重抽（正式和對嘴都套用），可省略
   "notes_from": "版本說明_v7.md",     // 先讀上一版的段落說明（每行 06=說明），可省略
   "vars": {"STYLE": "2D hand-drawn anime ..."}   // 提示詞裡的 {STYLE} 會換成這段文字，可省略
 }
+{"shift": 0.458} 把整段往前挪 0.458 秒（動作比拍子慢時用），片段要比段落長 shift 秒以上。
+"base": {"final": "上一版成品", "final_lip": "上一版對嘴成品"}：這一輪只重做部分段落時，其餘段落從這裡拿（要跑 fix 階段才會合併）。
 fixes 的 start / end（秒；end 為 null＝到片尾）會自動對齊到 0.5 秒內最近的換鏡點，避免閃到下一鏡；
 不要對齊就加 "snap": false。
 "last" 省略＝跟 "first" 同一張；"first" 也省略＝純文生影。路徑相對於專案資料夾。
@@ -90,6 +94,9 @@ def snap(t, cs, tol=0.5):
 
 
 # ---------- 生成 ----------
+REROLL = {}  # mv.json 的 "reroll": {"12": 1}：換種子重抽
+
+
 def h3_graph(tpl, s, prompt, folder, mp, seconds, first=None, last=None, tag=""):
     g = json.loads(json.dumps(tpl))
     g["20"]["inputs"]["value"] = s
@@ -97,6 +104,7 @@ def h3_graph(tpl, s, prompt, folder, mp, seconds, first=None, last=None, tag="")
     g["27"]["inputs"]["megapixels"] = mp
     g["15"]["inputs"]["value"] = True
     g["25"]["inputs"]["value"] = seconds
+    g["21"]["inputs"]["value"] = REROLL.get(str(s), 0)  # 種子 = 20261125 + 段號*1000 + reroll
     g["24"]["inputs"]["f_string"] = folder + "/shot_{a:02d}"
     for k2, path, node in (("first_frame", first, "300"), ("last_frame", last, "301")):
         if not path:
@@ -124,7 +132,9 @@ def overlay(src, ops, out):
     for k, op in enumerate(ops):
         a, b = op["start"], D if op["end"] is None else op["end"]
         nxt = f"v{k}"
-        if "crop" in op:
+        if "shift" in op:  # 整段往前挪（對拍用）：從第 shift 秒開始播
+            fc.append(f"[{cur}]trim=start={op['shift']},setpts=PTS-STARTPTS[{nxt}]")
+        elif "crop" in op:
             x, y, w, h = op["crop"]
             fc.append(f"[{cur}]split[m{k}][c{k}];[c{k}]crop={w}:{h}:{x}:{y},scale=1920:1088:flags=lanczos[z{k}]")
             fc.append(f"[m{k}][z{k}]overlay=enable='between(t,{a},{b - 0.001})'[{nxt}]")
@@ -164,6 +174,7 @@ def main():
     HQ = ALL if cfg.get("shots", "all") == "all" else sorted(cfg["shots"])
     LIP = sorted(cfg.get("lipsync", []))
     V = cfg.get("vars", {})
+    REROLL.update(cfg.get("reroll", {}))
 
     def expand(t):  # 提示詞裡的 {變數}，變數裡也可以再用變數
         for _ in range(3):
@@ -191,13 +202,13 @@ def main():
     if "hq" in stages:
         for s in HQ:
             if not newest(F["hq"], s):
-                run_job(h3_graph(tpl, s, shots[s]["prompt"], F["hq"], 0.6, sec(s)), f"正式 0.6 第 {s:02d} 段", step_limit=480)
+                run_job(h3_graph(tpl, s, shots[s]["prompt"], F["hq"], 0.6, sec(s)), f"正式 0.6 第 {s:02d} 段", step_limit=900)
 
     if "lip" in stages and LIP:
         todo = [s for s in LIP if newest(F["hq"], s) and not newest(F["hq_lip"], s)]
         if todo and not DRY:
             r = subprocess.run([sys.executable, os.path.join(HERE, "build_lipsync_workflow.py"), P, "--shots", ",".join(map(str, todo)),
-                                "--clips", os.path.join(OUT, F["hq"])], cwd=HERE, env=ENV, capture_output=True, text=True,
+                                "--clips", os.path.join(OUT, F["hq"]), "--out", os.path.join(P, f"對嘴_{name}.json")], cwd=HERE, env=ENV, capture_output=True, text=True,
                                encoding="utf-8", errors="replace")
             log(f"產生對嘴工作流程：exit {r.returncode}")
             if r.returncode == 0:
@@ -205,7 +216,10 @@ def main():
                 node = next(k for k, v in la.items() if v["class_type"] == "PrimitiveInt" and "lip_no" in v.get("_meta", {}).get("title", ""))
                 for k, s in enumerate(todo, 1):
                     g = json.loads(json.dumps(la)); g[node]["inputs"]["value"] = k
-                    run_job(g, f"對嘴 第 {s:02d} 段", step_limit=480)
+                    rn = next((k2 for k2, v in la.items() if v["class_type"] == "PrimitiveInt" and "reroll" in v.get("_meta", {}).get("title", "")), None)
+                    if rn:
+                        g[rn]["inputs"]["value"] = REROLL.get(str(s), 0)
+                    run_job(g, f"對嘴 第 {s:02d} 段", step_limit=900)
         elif todo:
             log(f"[dry-run] 對嘴 {todo}")
 
@@ -217,18 +231,22 @@ def main():
             if not newest(F["final_lip"], s) and newest(F["hq_lip"], s):
                 upscale(s, newest(F["hq_lip"], s), F["final_lip"], f"{name}_lip_{s:02d}")
 
-    notes = {s: "0.6＋放大" for s in ALL if newest(F["final"], s)}
+    BASE = cfg.get("base", {})  # 這一輪沒重做的段落沿用哪個資料夾（例如上一版的成品）
+
+    def pick(kind, s):  # kind = "final" / "final_lip"
+        return newest(F[kind], s) or (newest(BASE[kind], s) if BASE.get(kind) else None)
+
+    notes = {s: "0.6＋放大" for s in ALL if pick("final", s)}
     if cfg.get("notes_from"):
         for line in open(os.path.join(P, cfg["notes_from"]), encoding="utf-8"):
             if "=" in line and line.split("=", 1)[0].strip().isdigit():
                 k, v = line.split("=", 1); notes[int(k)] = v.strip()
     notes.update({int(k): v for k, v in cfg.get("notes", {}).items()})
     clips, clips_lip = F["final"], F["final_lip"]
-
-    if "fix" in stages and fixes:
+    if "fix" in stages and (fixes or BASE):
         for s, ops in sorted(fixes.items()):  # 1) 生成並放大每個插入片段
             for op in ops:
-                if "crop" in op:
+                if "crop" in op or "shift" in op:
                     continue
                 key = op["key"]; raw, up = F["fix_raw"].format(key=key), F["fix_up"].format(key=key)
                 if newest(up, s):
@@ -237,20 +255,20 @@ def main():
                     first = os.path.join(P, op["first"]) if op.get("first") else None
                     last = os.path.join(P, op["last"]) if op.get("last") else first
                     run_job(h3_graph(tpl, s, op["prompt"], raw, 0.6, sec(s), first, last, tag=f"{name}_{key}"),
-                            f"修正 {key}（第 {s:02d} 段）", step_limit=480)
+                            f"修正 {key}（第 {s:02d} 段）", step_limit=900)
                 if newest(raw, s):
                     upscale(s, newest(raw, s), up, f"{name}_fix_{key}")
-        for src_dir, dst_dir in ((F["final"], F["out"]), (F["final_lip"], F["out_lip"])):  # 2) 複製一份成品資料夾
-            if os.path.isdir(os.path.join(OUT, src_dir)) and not DRY:
+        for kind, dst_dir in (("final", F["out"]), ("final_lip", F["out_lip"])):  # 2) 複製一份成品資料夾（這輪的優先，其餘用 base）
+            if not DRY:
                 os.makedirs(os.path.join(OUT, dst_dir), exist_ok=True)
                 for s in ALL:
-                    f = newest(src_dir, s)
+                    f = pick(kind, s)
                     if f:
                         shutil.copy(f, os.path.join(OUT, dst_dir, f"shot_{s:02d}_00001_.mp4"))
         for s, ops in sorted(fixes.items()):  # 3) 疊回（對嘴段落疊在對嘴版上）
-            base_dir = cfg.get("fix_base", {}).get(str(s)) or (F["final_lip"] if s in LIP else F["final"])
             dst_dir = F["out_lip"] if s in LIP else F["out"]
-            base = newest(base_dir, s)
+            fb = cfg.get("fix_base", {}).get(str(s))
+            base = newest(fb, s) if fb else pick("final_lip" if s in LIP else "final", s)
             if not base:
                 log(f"第 {s:02d} 段沒有放大後的底片，跳過修正"); continue
             cs = cuts(base)
@@ -258,24 +276,26 @@ def main():
             for op in ops:
                 sn = (lambda x: snap(x, cs)) if op.get("snap", True) else (lambda x: x)
                 o = dict(op, start=sn(op.get("start", 0)), end=sn(op.get("end")))
-                if "crop" not in op:
+                if "shift" in op:
+                    o["start"], o["end"] = 0, None
+                elif "crop" not in op:
                     o["clip"] = newest(F["fix_up"].format(key=op["key"]), s)
                     if not o["clip"]:
                         log(f"修正 {op['key']} 沒有成品，跳過"); continue
                 real.append(o)
             if real and not DRY:
                 overlay(base, real, os.path.join(OUT, dst_dir, f"shot_{s:02d}_00001_.mp4"))
-            log(f"第 {s:02d} 段疊回：" + "、".join(f"{o.get('key', 'crop')} {o['start']:.3f}–{'尾' if o['end'] is None else format(o['end'], '.3f')}" for o in real))
+            log(f"第 {s:02d} 段疊回：" + "、".join(f"{o.get('key') or ('往前挪 %.3f 秒' % o['shift'] if 'shift' in o else 'crop')} {o['start']:.3f}–{'尾' if o['end'] is None else format(o['end'], '.3f')}" for o in real))
             notes[s] = {int(k): v for k, v in cfg.get("notes", {}).items()}.get(s, "修正")
         clips, clips_lip = F["out"], F["out_lip"]
-    elif "cut" in stages and os.path.isdir(os.path.join(OUT, F["out"])) and fixes:
+    elif "cut" in stages and os.path.isdir(os.path.join(OUT, F["out"])) and (fixes or BASE):
         clips, clips_lip = F["out"], F["out_lip"]
 
     if "draft" in stages:  # 草稿階段剪的是草稿
         clips, LIP = F["draft"], []
 
     if "cut" in stages:
-        song = os.path.basename(P.rstrip("\\/")).split("_")[0]
+        song = cfg.get("title") or os.path.basename(P.rstrip("\\/")).split("_")[0]
         suffix = f"_{a.version}" if a.version else ""
         vn = os.path.join(P, f"版本說明{suffix}.md")
         open(vn, "w", encoding="utf-8").write("".join(f"{s:02d}={notes[s]}\n" for s in sorted(notes)))

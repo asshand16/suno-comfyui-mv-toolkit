@@ -13,18 +13,39 @@
 
 ## 目錄
 
+- [需要的東西](#需要的東西)
 - [整體流程](#整體流程)
-- [一行跑完：run_mv.py](#一行跑完run_mvpy)
-- [在 ComfyUI 裡手動操作：放大、關鍵幀圖生影](#在-comfyui-裡手動操作放大關鍵幀圖生影)
 - [圖文教學：從一首歌到 MV](#圖文教學從一首歌到-mv)
+- [看片 → 修正：一輪一輪改到滿意](#看片--修正一輪一輪改到滿意)
+- [run_mv.py 參考](#run_mvpy-參考)
+- [在 ComfyUI 裡手動操作：放大、關鍵幀圖生影](#在-comfyui-裡手動操作放大關鍵幀圖生影)
 - [對嘴段落（選用）](#對嘴段落選用)
 - [重點段落用高畫質重做（選用）](#重點段落用高畫質重做選用)
 - [放大到 1080p 與局部修正（選用）](#放大到-1080p-與局部修正選用)
 - [實驗中：MiniMax H3 官方提示詞格式](#實驗中minimax-h3-官方提示詞格式)
 - [風格與畫質測試紀錄](#風格與畫質測試紀錄)
-- [需要的東西](#需要的東西)
 - [各步驟細節](#各步驟細節)
 - [檔案](#檔案)
+
+---
+
+## 需要的東西
+
+- **ComfyUI**（新版，要有內建的 MiniMax H3 節點）
+- **MiniMax H3 模型**，放進 `ComfyUI/models/`（下載：<https://huggingface.co/Comfy-Org/MiniMax-H3>）
+
+  | 資料夾 | 檔名 | 大小 | 用在 |
+  |---|---|---|---|
+  | `diffusion_models/` | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | 19.5 GB | 一般段落 |
+  | `diffusion_models/` | `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | 19.5 GB | 對嘴（選用） |
+  | `text_encoders/` | `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | 14.6 GB | 都要 |
+  | `vae/` | `minimax_h3_video_vae_int8_convrot.safetensors` | 2.6 GB | 都要 |
+  | `vae/` | `minimax_h3_audio_vae_fp32.safetensors` | 0.6 GB | 都要 |
+  | `loras/` | `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | 1.8 GB | 一般段落（[lightx2v](https://huggingface.co/lightx2v/Minimax-h3-Turbo)） |
+  | `loras/` | `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors` | 1.8 GB | 對嘴（選用） |
+
+- **Python 3.8+**、**ffmpeg**（Windows：`winget install ffmpeg`）
+- 對嘴另需 `pip install demucs`（第一次分離會下載約 80 MB 的模型）
 
 ---
 
@@ -37,60 +58,13 @@
 | ① Suno 歌曲 | 取得歌詞（含段落標籤）、節拍、每個字的演唱時間 | 提供歌曲（或請 Claude 透過 Suno 連接器抓） |
 | ② `prepare_song.py` | 依節拍把整首歌切成每段約 9 秒，產生字幕 | 執行一行指令 |
 | ③ 分鏡設定 | 每段要拍什麼畫面 | 自己寫，或請 AI 依歌詞寫 |
-| ④ `write_prompts.py` + `build_workflow.py` | 組成英文提示詞，產生 ComfyUI 工作流程 | 執行兩行指令 |
-| ⑤ ComfyUI | 每段生成 10 秒影片 | 拖進 ComfyUI，按 Run |
-| ⑥ `assemble_mv.py` | 剪到節拍長度、換上原曲、燒字幕 | 執行一行指令 |
+| ④ `write_prompts.py` | 組成英文提示詞（`shots.json`） | 執行一行指令 |
+| ⑤ `run_mv.py` | 草稿 → 正式 → 對嘴 → 放大 → 剪輯，自動排進 ComfyUI | 執行一行指令，等它跑完 |
+| ⑥ 看片 → 修正 | 看左上角有段號的看片版，挑要改的段落，改設定再跑一輪 | 看片、決定改哪裡 |
 
----
+⑤ 也可以不用 `run_mv.py`，自己把工作流程拖進 ComfyUI 一段一段按 Run（見[圖文教學 Step 5b](#圖文教學從一首歌到-mv)）。
 
-## 一行跑完：run_mv.py
-
-分鏡寫好之後，可以把整條流程交給 `run_mv.py`。它會依序跑：文生影草稿、正式版、對嘴、放大、圖生影修正、疊回、剪輯。
-
-```
-python run_mv.py projects/我的歌 --stages draft,cut      # 1. 全部 0.3 草稿 → 看片版，挑段落
-python run_mv.py projects/我的歌                          # 2. 0.6 正式版 → 對嘴 → 放大 → 剪輯
-python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完片，修幾個鏡頭再剪一版
-```
-
-- 設定寫在專案的 `mv.json`，範例見 [`examples/mv.json`](examples/mv.json)，欄位說明在 `run_mv.py` 開頭：
-  - 正式段落、對嘴段落
-  - 要修的鏡頭：關鍵幀、提示詞、起訖秒數
-- **已經有成品的段落都會跳過**，中途斷掉的話，重跑同一行就會接著做
-- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`（看門狗在 `comfy_client.py`，見下面「看門狗怎麼判斷卡住」）
-- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點；起訖已經手動對好的，加 `"snap": false`
-- 提示詞很長、很多鏡頭共用同一段風格描述時，寫進 `"vars"`，提示詞裡用 `{STYLE}` 引用
-- `"notes_from"` 讀上一版的段落說明，看片版的標籤會接著上一版寫
-- `--dry-run` 只列出會做哪些事
-- 關鍵幀（修手、畫上指定的細節）還是要人來做：看完畫面再決定改哪裡，存成圖片寫進 `mv.json`，其他交給程式
-- 輸出資料夾：`<name>_draft`、`_hq`、`_hq_lipsync`、`_final`、`_final_lip`、`_fix_<key>`、`_fixup_<key>`、`_out`、`_out_lip`
-- 用 `templates/MiniMaxH3_api.json`（API 格式的 H3 文生影／圖生影工作流程）直接送 ComfyUI，不用先在瀏覽器裡開工作流程
-
-### 一輪一輪修正
-
-看完片要修幾個鏡頭，不用複製腳本，只改 `mv.json`：
-
-1. `folders.final`、`folders.final_lip` 改成上一輪的 `out`、`out_lip`（這一輪疊在上一輪的成品上）
-2. `folders.out`、`out_lip`、`fix_raw`、`fix_up` 換成這一輪的新名字，例如 `redline_v9_cut`、`redline_v9_up_{key}`
-3. `fixes` 換成這一輪要修的鏡頭；`notes_from` 指到上一輪的 `版本說明_v8.md`
-4. `python run_mv.py 專案資料夾 --stages fix,cut --version v9`
-
-實例：《紅線斷了》v8 就是用這種 `mv.json` 重剪的，跟原本手寫三支腳本剪出來的成品逐格相同。
-
-### 看門狗怎麼判斷卡住
-
-`run_mv.py`、`upscale_clips.py` 都用 `comfy_client.py` 送工作：
-
-- 送出前先等佇列空下來，不會疊工作
-- **排隊的時間不算**：前面有別的工作時，從這個工作真的開始執行才計時
-- 第一步太久（預設 25 分鐘，載入模型可能很慢）、步與步之間太久（預設 10 分鐘）、總時間太久 → 判定卡住
-- 卡住時**只處理自己的工作**：從佇列刪掉，正在跑的是它才中斷，再等 ComfyUI 空下來才送下一個
-
-## 在 ComfyUI 裡手動操作：放大、關鍵幀圖生影
-
-`workflows/` 裡有兩個工作流程，**拖進 ComfyUI 就能用**。只用內建節點，每個工作流程左邊都有一張說明卡。
-
-### 整條流程的邏輯
+### 為什麼這樣分
 
 ```
 文生影草稿 0.3 ──► 看片版挑段落 ──► 文生影正式 0.6 ──► 對嘴 ──► 放大 1080p ──┐
@@ -103,52 +77,9 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 - **錯誤只修那一鏡**：整段重跑常常修好一處、壞了另一處。修好一張關鍵幀當首尾幀，只重新生成那幾秒，再疊回原段落的時間點
 - **自動化和手動的分工**：
   - `run_mv.py` 負責排程、跳過已完成的段落、看門狗、疊回、剪輯
-  - 這兩個工作流程讓你在 ComfyUI 裡一支一支試，看到畫面再決定
+  - `workflows/` 裡的兩個工作流程讓你在 ComfyUI 裡一支一支試，看到畫面再決定
   - 修關鍵幀要先看過畫面才知道改哪裡，所以是人來做
-
-### workflows/放大1080p.json
-
-| 節點 | 作用 |
-|---|---|
-| Load Video | 選要放大的影片（按 upload，或先放進 ComfyUI 的 input 資料夾） |
-| 拆成畫面 | 拆出每一格畫面和聲音 |
-| RealESRGAN ＋ 放大 4 倍 | 每格放大 4 倍，補出細節 |
-| 縮成 1920×1088 | lanczos 縮回 1080p，置中裁切 |
-| 接回影片 ＋ Save Video | 接回原本的聲音，存到 `output/upscaled/` |
-
-需要 `models/upscale_models/RealESRGAN_x4.pth`。RTX 3090 上一段 10 秒約 10 分鐘。
-
-### workflows/關鍵幀圖生影.json
-
-| 節點 | 作用 |
-|---|---|
-| 首幀／尾幀 | 上傳修好的關鍵幀。兩格放同一張，就是「從這張畫面出發，也停在這張畫面」，動作會很小、很穩 |
-| 提示詞 | H3 格式：風格 → 鏡頭內容 → 輕微動作 → 限制條件 → 環境音 |
-| 解析度 | 0.6 = 1056×608（正式）；0.3 = 736×416（草稿） |
-| MiniMax H3 首尾幀生成 | `length` 是影格數，要是 17 的倍數加 5（124≈5 秒、243≈10 秒、362≈15 秒） |
-| seed | 不滿意就改數字重抽 |
-| 步數 8 | 搭配 Turbo LoRA。用 fl2va 模型和 fl2v turbo 8 步 LoRA；對嘴用的是另一組 ref2va 模型 |
-| Save Video | 存到 `output/keyframe_i2v/` |
-
-**教學：修一個手指畫錯的鏡頭**
-
-1. 找出錯的那一格：`ffmpeg -ss 1.5 -i shot_14_00001_.mp4 -frames:v 1 frame.png`
-2. 修圖：用圖片編輯模型把手修好（「舉起的手，手背朝鏡頭，手指張開」最穩），要加的細節（例如無名指上的紅線）自己畫上去
-   - 先放大加格線，數清楚是哪一根手指
-   - 修完裁一塊放大確認，六根手指的圖不要用
-3. 打開 **關鍵幀圖生影**，首幀、尾幀都放這張圖
-4. 提示詞只寫輕微動作，再加限制條件，例如：
-   > close-up of a raised left hand ... the wind blows, the city lights drift behind it, the fingers tremble slightly; the camera slowly pushes in. Only this one hand is in the frame for the whole clip; the hand keeps five fingers and the same pose.
-   - 霓虹場景加上 "the hand stays naturally lit and never glows"，不然整隻手會被染成粉紅色
-5. Run，看結果；不滿意就改 seed 重抽
-6. 用 **放大1080p** 放大
-7. 找原段落的換鏡點：
-   ```
-   ffmpeg -i shot_14_00001_.mp4 -vf "select='gt(scene,0.2)',showinfo" -f null - 2>&1 | grep pts_time
-   ```
-8. 用 `overlay_inserts.py` 蓋回那幾秒，或寫進 `mv.json` 的 `fixes` 交給 `run_mv.py`
-
-要重新產生這兩個工作流程（例如模型檔名換了）：`python build_tool_workflows.py`
+- **一輪一輪修**：看完片只重做要改的段落，其他段落沿用上一輪，見[看片 → 修正](#看片--修正一輪一輪改到滿意)
 
 ---
 
@@ -202,19 +133,40 @@ python prepare_song.py projects/我的歌 --folder my_song_mv
 
 完整範例見 [`examples/汪洋/分鏡表.md`](examples/汪洋/分鏡表.md)。
 
-### Step 4　產生 ComfyUI 工作流程
+### Step 4　產生提示詞（和 ComfyUI 工作流程）
 
 ```
 python write_prompts.py  projects/我的歌
 python build_workflow.py projects/我的歌
 ```
 
-得到 `我的歌MV_MiniMaxH3_本機.json`。不管幾段，都會自動排好提示詞節點：
+`write_prompts.py` 產生 `shots.json`（每段的英文提示詞），`run_mv.py` 只需要它。
+`build_workflow.py` 再產生 `我的歌MV_MiniMaxH3_本機.json`，要在 ComfyUI 手動操作時才用得到。不管幾段，都會自動排好提示詞節點：
 
 <p align="center"><img src="docs/images/comfyui_prompts.png" width="640" alt="ComfyUI 裡的分鏡提示詞區"></p>
 <p align="center"><sub>拖進 ComfyUI 後的樣子：中間每一格是一段的提示詞（可以直接改文字），右邊每 9 段接一個 Create List</sub></p>
 
-### Step 5　在 ComfyUI 生成
+### Step 5　用 run_mv.py 生成（建議）
+
+在專案資料夾放一份 `mv.json`（範例 [`examples/mv.json`](examples/mv.json)），最少只要：
+
+```json
+{"name": "mysong", "title": "我的歌", "shots": "all", "lipsync": [4, 5, 12]}
+```
+
+```
+python run_mv.py projects/我的歌 --stages draft,cut      # 先全部 0.3 草稿（每段約 5 分鐘）→ 看片版，挑段落
+python run_mv.py projects/我的歌                          # 0.6 正式 → 對嘴 → 放大到 1080p → 剪輯
+```
+
+- ComfyUI 開著就好，不用打開任何工作流程；`run_mv.py` 直接送 API
+- 中途斷掉，重跑同一行就會接著做（已經有成品的段落都會跳過）
+- 每段卡住會自動中斷、跳過，寫進 `run_mv.log`
+- 成品：`我的歌_MV.mp4`（正式版）和 `我的歌_MV_標號.mp4`（看片版）
+
+### Step 5b　手動在 ComfyUI 生成
+
+不用 `run_mv.py`，想自己一段一段看的話：
 
 1. 把 `我的歌MV_MiniMaxH3_本機.json` **拖進 ComfyUI**
 2. 左邊 `clip_no` 設 **1**，視窗上方 **Run 旁的批次數量設 1**，按 **Run** → 先看第 1 段的畫面和速度
@@ -223,7 +175,7 @@ python build_workflow.py projects/我的歌
 
 > 某段不滿意：`clip_no` 設那段、`reroll` +1、批次數量 1，按 Run。新檔不會蓋掉舊檔，剪輯時自動用最新的。
 
-### Step 6　剪成 MV
+### Step 6　剪成 MV、看片
 
 ```
 python assemble_mv.py --project projects/我的歌 --allow-missing --subs --labels   # 修改用
@@ -233,6 +185,169 @@ python assemble_mv.py --project projects/我的歌 --subs                       
 修改用版本的左上角會標出「第幾段・哪個版本」，還沒生成的段落是黑畫面，方便邊跑邊看：
 
 <p align="center"><img src="docs/images/review_cut.jpg" width="720" alt="修改用版本：左上角段號、下方歌詞"></p>
+
+`run_mv.py` 跑完會自動剪好這兩支；手動生成的話用上面的 `assemble_mv.py`。
+
+### Step 7　看片、修正
+
+看片版每段左上角都有段號和版本。把要改的段號和想要的樣子記下來，照下一節「看片 → 修正」改設定、再跑一輪。
+
+---
+
+## 看片 → 修正：一輪一輪改到滿意
+
+第一版跑完通常會有幾段不對：道具長得不一樣、少了一個動作、慢了半拍。**不用整支重跑**，每一輪只重做要改的段落，其他段落沿用上一輪的成品。
+
+![一輪一輪修正](docs/images/revision_loop.png)
+
+### 實例：《讓我留下來》v2 → v5
+
+<p align="center"><img src="docs/images/revision_letmestay.jpg" width="900" alt="《讓我留下來》v2 到 v5 的修正前後"></p>
+
+| 版本 | 要改的地方 | 做法 | 時間 |
+|---|---|---|---|
+| v3 | 3 面具只遮半邊臉、12 面具被畫成口罩、15 兩人睡覺位置跳來跳去、25 窗戶有玻璃 | 改提示詞重新生成 3、12、15、25 | 約 75 分鐘 |
+|  | 16 推鏡慢半拍 | `{"shift": 0.458}` 整段往前挪 11 格 | 疊回時處理，不用生成 |
+|  | 23 不要對嘴 | 從 `lipsync` 拿掉 | 不用生成 |
+| v4 | 12 沒有撕面具、25 看不到花瓣飛走 | 動作寫成**開場第一個鏡頭**、寫成「一片接一片」的過程，`reroll` 換種子 | 約 46 分鐘 |
+| v5 | 12 的面具變成全臉款 | 把第 3、11 段的面具定義補進第 12 段的 `Characters:`，再換種子 | 約 31 分鐘 |
+|  | 12 第三鏡開頭又出現面具（0.5 秒） | 剪輯修：前一鏡放慢 13% 蓋掉 | 幾秒鐘 |
+
+### 每一輪要改的設定
+
+v5 的 `mv.json`（只重做第 12 段，其他段落從 v4 的成品拿）：
+
+```jsonc
+{
+  "name": "let_me_stay_v5",                       // 這一輪的輸出前綴
+  "title": "讓我留下來",
+  "shots": [12],                                   // 這一輪要重新生成的段落
+  "lipsync": [4, 5, 12, 14, 21, 22],               // 對嘴段落（只會重做 shots 裡有的）
+  "reroll": {"12": 2},                             // 換種子：同一段每換一次 +1
+  "base": {"final": "let_me_stay_v4_cut",          // 沒重做的段落從上一輪的成品拿
+           "final_lip": "let_me_stay_v4_cut_lip"},
+  "folders": {"out": "let_me_stay_v5_cut",         // 這一輪的成品，下一輪的 base 指到這裡
+              "out_lip": "let_me_stay_v5_cut_lip"},
+  "fixes": {},                                     // 首尾幀修正、對拍（v3 的 16 對拍已經在 base 的成品裡，不要再加一次）
+  "notes": {"12": "v5 撕面具（同 3、11 款）"}       // 看片版左上角的附註
+}
+```
+
+```
+python run_mv.py projects/讓我留下來 --stages hq,lip,up,fix,cut --version v5
+```
+
+下一輪只要：`name` 和 `folders` 換成 v6、`base` 指到 `let_me_stay_v5_cut`、`shots` 換成要改的段落。改提示詞前先把 `shots.json`、`mv.json` 備份一份（例如 `記錄/shots_v4備份.json`），改壞了可以退回。
+
+### 修正的訣竅
+
+- **動作要放在最前面、寫成過程**：「撕下面具」只寫一句，H3 常常跳過。寫成「一開場他戴著面具 → 抓住邊緣 → 一把扯下 → 甩到地上碎掉 → 露出臉」，而且放在第一個鏡頭
+- **「一片一片」要寫出順序**：「花瓣飛出窗外」會變成一團或完全沒有；寫「第一片先飄出去，接著第二片、第三片……一片接一片」才會一片一片出現
+- **道具、人物的外型每段都要寫**：H3 不知道其他段長什麼樣。第 12 段少了面具的定義，就自己生了一款全臉面具。把 `Characters:` 那一行的定義原封不動寫進每一段，必要時再加一句否定（「不是全臉面具，嘴巴不會被遮住」）
+- **提示詞對了還是不對，就換種子**：種子是 `20261125 + 段號×1000 + reroll`，同一段沒改 `reroll` 會用同一顆種子。改了提示詞構圖還是很像上一版時，`reroll` +1
+- **只有零點幾秒多出來的東西，用剪輯修**：重新生成可能修好這裡、壞了那裡。先找換鏡點，把前一鏡放慢一點蓋過去，對嘴段落的嘴型也不會動到：
+
+  ```
+  # 1. 找換鏡點（秒）
+  ffmpeg -i shot_12_00001_.mp4 -vf "select='gt(scene,0.25)',showinfo" -f null - 2>&1 | grep pts_time
+  # 2. 第 34～126 格（93 格）放慢成 105 格，跳過第 127～138 格（有面具的 0.5 秒），總長不變
+  ffmpeg -i 原片.mp4 -filter_complex "[0:v]trim=end_frame=34,setpts=PTS-STARTPTS[a];[0:v]trim=start_frame=34:end_frame=127,setpts=(PTS-STARTPTS)*105/93,fps=24[b];[0:v]trim=start_frame=139,setpts=PTS-STARTPTS[c];[a][b][c]concat=n=3:v=1:a=0[v]" -map "[v]" -c:v libx264 -crf 14 修好.mp4
+  ```
+
+  修好的片段放回這一輪的 `<name>_cut_lip`（或 `_cut`）資料夾，再跑 `--stages cut`。**之後只能跑 `cut`**，跑 `fix` 會用沒修過的片段蓋回去
+- **給人看之前先抽格檢查**：每段抽 8 格拼成一張圖，自己先確認動作有沒有出來、有沒有多出不該有的東西：
+
+  ```
+  ffmpeg -ss 92.8 -i 我的歌_MV_v5.mp4 -t 8.4 -vf "fps=2,scale=240:-1,tile=6x3" -frames:v 1 第12段.jpg
+  ```
+
+- **跑的時候不要用 GPU 做別的事**（算圖、遊戲）：H3 一步會從 1～2 分鐘變成十幾分鐘，觸發看門狗
+
+---
+
+## run_mv.py 參考
+
+分鏡寫好之後，可以把整條流程交給 `run_mv.py`。它會依序跑：文生影草稿、正式版、對嘴、放大、圖生影修正、疊回、剪輯。
+
+```
+python run_mv.py projects/我的歌 --stages draft,cut      # 1. 全部 0.3 草稿 → 看片版，挑段落
+python run_mv.py projects/我的歌                          # 2. 0.6 正式版 → 對嘴 → 放大 → 剪輯
+python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完片，修幾個鏡頭再剪一版
+```
+
+- 設定寫在專案的 `mv.json`，範例見 [`examples/mv.json`](examples/mv.json)，欄位說明在 `run_mv.py` 開頭：
+  - 正式段落、對嘴段落
+  - 要修的鏡頭：關鍵幀、提示詞、起訖秒數
+- **已經有成品的段落都會跳過**，中途斷掉的話，重跑同一行就會接著做
+- 開始前會等 ComfyUI 佇列空下來；工作一次送一個，有看門狗，卡住就中斷、跳過、寫進 `run_mv.log`（看門狗在 `comfy_client.py`，見下面「看門狗怎麼判斷卡住」）
+- 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點；起訖已經手動對好的，加 `"snap": false`
+- 提示詞很長、很多鏡頭共用同一段風格描述時，寫進 `"vars"`，提示詞裡用 `{STYLE}` 引用
+- `"notes_from"` 讀上一版的段落說明，看片版的標籤會接著上一版寫
+- `--dry-run` 只列出會做哪些事
+- `"title"`：成品檔名用的歌名；`"reroll"`：換種子重抽（正式和對嘴都套用）
+- `"base"`：這一輪只重做部分段落時，其餘段落從哪個資料夾拿（通常是上一輪的 `_cut`、`_cut_lip`）
+- `fixes` 裡的 `{"shift": 0.458}`：整段往前挪（動作比拍子慢時用），片段要比段落長 shift 秒以上
+- 對嘴工作流程會另存成 `對嘴_<name>.json`，不會蓋掉專案裡原本的對嘴工作流程
+- 關鍵幀（修手、畫上指定的細節）還是要人來做：看完畫面再決定改哪裡，存成圖片寫進 `mv.json`，其他交給程式
+- 輸出資料夾：`<name>_draft`、`_hq`、`_hq_lipsync`、`_final`、`_final_lip`、`_fix_<key>`、`_fixup_<key>`、`_out`、`_out_lip`
+- 用 `templates/MiniMaxH3_api.json`（API 格式的 H3 文生影／圖生影工作流程）直接送 ComfyUI，不用先在瀏覽器裡開工作流程
+
+### 看門狗怎麼判斷卡住
+
+`run_mv.py`、`upscale_clips.py` 都用 `comfy_client.py` 送工作：
+
+- 送出前先等佇列空下來，不會疊工作
+- **排隊的時間不算**：前面有別的工作時，從這個工作真的開始執行才計時
+- 第一步太久（預設 25 分鐘，載入模型可能很慢）、步與步之間太久（預設 10 分鐘；`run_mv.py` 的 0.6 生成和對嘴放寬到 15 分鐘）、總時間太久 → 判定卡住
+- 卡住時**只處理自己的工作**：從佇列刪掉，正在跑的是它才中斷，再等 ComfyUI 空下來才送下一個
+
+## 在 ComfyUI 裡手動操作：放大、關鍵幀圖生影
+
+`workflows/` 裡有兩個工作流程，**拖進 ComfyUI 就能用**。只用內建節點，每個工作流程左邊都有一張說明卡。
+
+### workflows/放大1080p.json
+
+| 節點 | 作用 |
+|---|---|
+| Load Video | 選要放大的影片（按 upload，或先放進 ComfyUI 的 input 資料夾） |
+| 拆成畫面 | 拆出每一格畫面和聲音 |
+| RealESRGAN ＋ 放大 4 倍 | 每格放大 4 倍，補出細節 |
+| 縮成 1920×1088 | lanczos 縮回 1080p，置中裁切 |
+| 接回影片 ＋ Save Video | 接回原本的聲音，存到 `output/upscaled/` |
+
+需要 `models/upscale_models/RealESRGAN_x4.pth`。RTX 3090 上一段 10 秒約 10 分鐘。
+
+### workflows/關鍵幀圖生影.json
+
+| 節點 | 作用 |
+|---|---|
+| 首幀／尾幀 | 上傳修好的關鍵幀。兩格放同一張，就是「從這張畫面出發，也停在這張畫面」，動作會很小、很穩 |
+| 提示詞 | H3 格式：風格 → 鏡頭內容 → 輕微動作 → 限制條件 → 環境音 |
+| 解析度 | 0.6 = 1056×608（正式）；0.3 = 736×416（草稿） |
+| MiniMax H3 首尾幀生成 | `length` 是影格數，要是 17 的倍數加 5（124≈5 秒、243≈10 秒、362≈15 秒） |
+| seed | 不滿意就改數字重抽 |
+| 步數 8 | 搭配 Turbo LoRA。用 fl2va 模型和 fl2v turbo 8 步 LoRA；對嘴用的是另一組 ref2va 模型 |
+| Save Video | 存到 `output/keyframe_i2v/` |
+
+**教學：修一個手指畫錯的鏡頭**
+
+1. 找出錯的那一格：`ffmpeg -ss 1.5 -i shot_14_00001_.mp4 -frames:v 1 frame.png`
+2. 修圖：用圖片編輯模型把手修好（「舉起的手，手背朝鏡頭，手指張開」最穩），要加的細節（例如無名指上的紅線）自己畫上去
+   - 先放大加格線，數清楚是哪一根手指
+   - 修完裁一塊放大確認，六根手指的圖不要用
+3. 打開 **關鍵幀圖生影**，首幀、尾幀都放這張圖
+4. 提示詞只寫輕微動作，再加限制條件，例如：
+   > close-up of a raised left hand ... the wind blows, the city lights drift behind it, the fingers tremble slightly; the camera slowly pushes in. Only this one hand is in the frame for the whole clip; the hand keeps five fingers and the same pose.
+   - 霓虹場景加上 "the hand stays naturally lit and never glows"，不然整隻手會被染成粉紅色
+5. Run，看結果；不滿意就改 seed 重抽
+6. 用 **放大1080p** 放大
+7. 找原段落的換鏡點：
+   ```
+   ffmpeg -i shot_14_00001_.mp4 -vf "select='gt(scene,0.2)',showinfo" -f null - 2>&1 | grep pts_time
+   ```
+8. 用 `overlay_inserts.py` 蓋回那幾秒，或寫進 `mv.json` 的 `fixes` 交給 `run_mv.py`
+
+要重新產生這兩個工作流程（例如模型檔名換了）：`python build_tool_workflows.py`
 
 ---
 
@@ -483,26 +598,6 @@ RealESRGAN 放大在 ComfyUI 用內建節點就能做：`LoadVideo → GetVideoC
   - 要改的話，先完全關掉 Desktop 再改，改完確認啟動紀錄（`user/comfyui_8000.log` 的 `Args:`）裡有這個參數。
 - **生成卡住**：遇過一次，取樣第一步就卡了 46 分鐘（使用率 100%、沒有報錯）。重開 ComfyUI 就恢復正常。
   - 排大量工作時，建議一段一段送，並加看門狗：例如第一步超過 3～7 分鐘沒進展就自動中斷。`run_mv.py`、`upscale_clips.py` 已經內建（`comfy_client.py`）。
-
----
-
-## 需要的東西
-
-- **ComfyUI**（新版，要有內建的 MiniMax H3 節點）
-- **MiniMax H3 模型**，放進 `ComfyUI/models/`（下載：<https://huggingface.co/Comfy-Org/MiniMax-H3>）
-
-  | 資料夾 | 檔名 | 大小 | 用在 |
-  |---|---|---|---|
-  | `diffusion_models/` | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | 19.5 GB | 一般段落 |
-  | `diffusion_models/` | `minimax_h3_ref2va_pruned_int8_convrot.safetensors` | 19.5 GB | 對嘴（選用） |
-  | `text_encoders/` | `qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` | 14.6 GB | 都要 |
-  | `vae/` | `minimax_h3_video_vae_int8_convrot.safetensors` | 2.6 GB | 都要 |
-  | `vae/` | `minimax_h3_audio_vae_fp32.safetensors` | 0.6 GB | 都要 |
-  | `loras/` | `minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | 1.8 GB | 一般段落（[lightx2v](https://huggingface.co/lightx2v/Minimax-h3-Turbo)） |
-  | `loras/` | `minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors` | 1.8 GB | 對嘴（選用） |
-
-- **Python 3.8+**、**ffmpeg**（Windows：`winget install ffmpeg`）
-- 對嘴另需 `pip install demucs`（第一次分離會下載約 80 MB 的模型）
 
 ---
 
