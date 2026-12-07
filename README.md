@@ -19,6 +19,7 @@
 - [看片 → 修正：一輪一輪改到滿意](#看片--修正一輪一輪改到滿意)
 - [run_mv.py 參考](#run_mvpy-參考)
 - [在 ComfyUI 裡手動操作：放大、關鍵幀圖生影](#在-comfyui-裡手動操作放大關鍵幀圖生影)
+- [人物長相一致：先做首幀（選用）](#人物長相一致先做首幀選用)
 - [對嘴段落（選用）](#對嘴段落選用)
 - [重點段落用高畫質重做（選用）](#重點段落用高畫質重做選用)
 - [放大到 1080p 與局部修正（選用）](#放大到-1080p-與局部修正選用)
@@ -282,6 +283,8 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 - 正式段落、對嘴段落；要修的鏡頭：關鍵幀、提示詞、起訖秒數
 - `"title"`：成品檔名用的歌名
 - `"reroll"`：換種子重抽（正式和對嘴都套用）
+- `"keyframes"`：`{"5": {"first": "首幀/05.png", "last": "首幀/05_end.png"}}`，草稿和正式版都用指定的首幀／尾幀生成（見「人物長相一致」）
+- `"draft_shots"`：只跑這幾段草稿，例如 `[1, 2, 3]`
 - `"base"`：這一輪只重做部分段落時，其餘段落從哪個資料夾拿（通常是上一輪的 `_cut`、`_cut_lip`）
 - `fixes` 裡的 `{"shift": 0.458}`：整段往前挪（動作比拍子慢時用），片段要比段落長 shift 秒以上
 - 修正片段的起訖會自動對齊 0.5 秒內最近的換鏡點；起訖已經手動對好的，加 `"snap": false`
@@ -357,6 +360,50 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 8. 用 `overlay_inserts.py` 蓋回那幾秒，或寫進 `mv.json` 的 `fixes` 交給 `run_mv.py`
 
 要重新產生這兩個工作流程（例如模型檔名換了）：`python build_tool_workflows.py`
+
+---
+
+## 人物長相一致：先做首幀（選用）
+
+只用文字生成時，同一個角色在每一段會長得不太一樣：有的段落比較老，有的段落像換了一個人。
+H3 只吃首幀和尾幀，沒辦法直接放角色參考圖，所以要先把參考圖做成首幀：
+
+1. **做定裝照**：每個角色準備一張清楚的正面照，放在 `角色/`。
+2. **做首幀**：用 `make_keyframe.py`（Qwen-Image-Edit-2509＋Lightning 4 步，一張約 1 分鐘）把定裝照放進該段的場景：
+   ```
+   python make_keyframe.py key_05 "Close-up of the woman in image 1 on a foggy pier at blue hour, facing the camera" 角色/女主.png --seed 1005 --copy-to projects/我的歌/首幀/05.png
+   python make_keyframe.py key_21 "An old photo of the woman in image 1, the man in image 2 and the boy in image 3 on a beach" 角色/女主.png 角色/男主.png 角色/小孩.png
+   ```
+   提示詞用 "the woman in image 1" 指定誰是誰，最多放 3 張參考圖。
+3. **寫進 mv.json**：`"keyframes": {"5": {"first": "首幀/05.png"}}`，再跑 `run_mv.py`。已經有成品的段落會跳過，要重做就先把舊片段移走。
+
+**修首幀**：把做好的首幀當 image 1，提示詞寫 `Same photo as image 1 ... change only ...`。只改要改的地方，例如眉毛、手的位置、拿掉某個物件。
+
+**一鏡到底的動作**（摺紙船、俯身親額頭）：從首幀用同樣的方法改出尾幀，兩張都給 H3，提示詞寫 `One continuous shot, no cuts`。
+這樣中間不會憑空變出東西，也比較不會自己加切點。如果還是切了，就剪出中間連續的那一段，再放慢補足長度。
+
+**手機、照片裡的小臉**：影片模型很容易把這些小臉糊掉。直接用做好的清楚首幀加一點慢推（ffmpeg `zoompan`），比生成可靠。
+
+### 用 check_cuts.py 檢查切點
+
+H3 有時會在一鏡到底的段落自己切鏡，或在片尾剛好切到下一個畫面，剪進 MV 後就會閃一下。生成完先掃一次：
+
+```
+python check_cuts.py --project projects/我的歌 --clips <ComfyUI output>/mysong_hq
+python check_cuts.py --video projects/我的歌/我的歌_MV.mp4
+```
+
+- 標「跳鏡」的段落：分鏡寫 1 鏡，片段卻有切點。可以加尾幀重做，或剪出連續的部分。
+- 標「閃格」的段落：切點落在片尾前 0.1 秒內。在該切點前截斷，最後一格靜止補足長度（`trim=end=…,tpad=stop_mode=clone`）。
+
+### 調膚色
+
+畫面偏冷時，孩子的臉容易看起來氣色不好。用 ffmpeg `colorbalance` 調時要**減綠、加紅**，不要減藍：
+減藍會讓臉偏黃，看起來反而發綠。
+
+```
+colorbalance=rm=0.08:gm=-0.08:bm=0.03:gh=-0.04,eq=brightness=0.05:gamma=1.12
+```
 
 ---
 
@@ -704,6 +751,8 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `comfy_paths.py` | 自動找 ComfyUI 的 input／output 資料夾 |
 | `comfy_client.py` | 送工作給 ComfyUI＋看門狗＋放大工作流程（共用） |
 | `run_mv.py` | 一行跑完：草稿 → 正式 → 對嘴 → 放大 → 修正 → 剪輯 |
+| `make_keyframe.py` | 用 Qwen-Image-Edit 從角色參考圖做首幀／尾幀 |
+| `check_cuts.py` | 檢查每段的切點：跳鏡、片尾閃格 |
 | `templates/MiniMaxH3_api.json` | API 格式的 H3 工作流程（run_mv.py 直接送出用） |
 | `examples/mv.json` | run_mv.py 設定檔範例 |
 | `workflows/放大1080p.json` | ComfyUI 工作流程：影片放大到 1080p |

@@ -6,6 +6,15 @@
     5,
     12
   ],
+  "keyframes": {
+    "5": {
+      "first": "首幀/05.png"
+    },
+    "12": {
+      "first": "首幀/12.png",
+      "last": "首幀/12_end.png"
+    }
+  },
   "clip_seconds": 10,
   "fixes": {
     "14": [

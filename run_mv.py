@@ -194,15 +194,19 @@ def main():
         UP_MODEL = C.pick_upscale_model(a.upscale_model) if not DRY else a.upscale_model
         log(f"放大模型：{UP_MODEL}")
 
+    # mv.json 的 "keyframes": {"5": {"first": "首幀/05.png", "last": "首幀/05_end.png"}}：用固定的首幀／尾幀生成（路徑相對於專案資料夾）
+    KF = {int(k): {kk: os.path.join(P, vv) for kk, vv in v.items()} for k, v in cfg.get("keyframes", {}).items()}
+    kf = lambda s: (KF.get(s, {}).get("first"), KF.get(s, {}).get("last"))
+
     if "draft" in stages:
-        for s in ALL:
+        for s in cfg.get("draft_shots", ALL):   # mv.json 的 "draft_shots": [1, 2, 3] 只跑這幾段草稿
             if not newest(F["draft"], s):
-                run_job(h3_graph(tpl, s, shots[s]["prompt"], F["draft"], 0.3, sec(s)), f"草稿 0.3 第 {s:02d} 段")
+                run_job(h3_graph(tpl, s, shots[s]["prompt"], F["draft"], 0.3, sec(s), *kf(s), tag=f"{name}_d{s}"), f"草稿 0.3 第 {s:02d} 段")
 
     if "hq" in stages:
         for s in HQ:
             if not newest(F["hq"], s):
-                run_job(h3_graph(tpl, s, shots[s]["prompt"], F["hq"], 0.6, sec(s)), f"正式 0.6 第 {s:02d} 段", step_limit=900)
+                run_job(h3_graph(tpl, s, shots[s]["prompt"], F["hq"], 0.6, sec(s), *kf(s), tag=f"{name}_h{s}"), f"正式 0.6 第 {s:02d} 段", step_limit=900)
 
     if "lip" in stages and LIP:
         todo = [s for s in LIP if newest(F["hq"], s) and not newest(F["hq_lip"], s)]
