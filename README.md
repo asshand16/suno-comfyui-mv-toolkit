@@ -20,6 +20,7 @@
 - [run_mv.py 參考](#run_mvpy-參考)
 - [在 ComfyUI 裡手動操作：放大、關鍵幀圖生影](#在-comfyui-裡手動操作放大關鍵幀圖生影)
 - [人物長相一致：先做首幀（選用）](#人物長相一致先做首幀選用)
+- [家庭錄影帶風格：日期戳記＋生活音效（選用）](#家庭錄影帶風格日期戳記生活音效選用)
 - [對嘴段落（選用）](#對嘴段落選用)
 - [重點段落用高畫質重做（選用）](#重點段落用高畫質重做選用)
 - [放大到 1080p 與局部修正（選用）](#放大到-1080p-與局部修正選用)
@@ -407,6 +408,65 @@ colorbalance=rm=0.08:gm=-0.08:bm=0.03:gh=-0.04,eq=brightness=0.05:gamma=1.12
 
 ---
 
+## 家庭錄影帶風格：日期戳記＋生活音效（選用）
+
+像翻出一捲老家庭錄影帶：每一鏡是孩子成長的不同時刻，右下角有拍攝日期，
+歌的底下隱約聽得到笑聲、呼吸、水聲。範例是《睡在我手臂上》（3:27、52 鏡、4:3），
+一鏡跟一個小節或半小節，比一般 9 秒一段短很多。
+
+| 步驟 | 用什麼 | 說明 |
+|---|---|---|
+| ① 切點 | `shots.json` | 每鏡的 `start`／`end`。家庭錄影帶節奏快，建議照小節切（2～4 秒一鏡），不用 `prepare_song.py` 的 9 秒段落 |
+| ② 定裝照 | `make_keyframe.py` | 每個角色、每個年紀一張（嬰兒、2 歲、3 歲、6 歲⋯⋯）。年紀對不上是最常被抓到的問題 |
+| ③ 每鏡首幀 | `make_keyframe.py` | 定裝照放進場景。同一鏡用不同 `--seed` 做 2 張，放大看手和人數再挑 |
+| ④ 每鏡影片 | `workflows/關鍵幀圖生影.json` | 首幀＋提示詞 → H3。H3 會同時生成聲音，提示詞的 `overall_soundscape` 寫想要的生活音效 |
+| ⑤ 剪輯 | `home_video.py` | 日期戳記、片段音效、歌詞、個別鏡頭的調色和起點，一次剪好 |
+
+```
+python home_video.py projects/我的歌 --init         # 產生 home_video.json，填每鏡的日期
+python home_video.py projects/我的歌 --labels       # 看片版：左上角標段號
+python home_video.py projects/我的歌 --version v2   # 成品：我的歌_MV_v2.mp4
+python home_video.py projects/我的歌 --sfx-report   # 列出每鏡的音效有沒有用、為什麼
+```
+
+`home_video.json` 範例（完整欄位見 `home_video.py` 開頭的說明、`examples/home_video.json`）：
+
+```json
+{
+  "size": "960x720",
+  "look": "stamp",
+  "v8_shots": [52],
+  "dates": {"1": "2018.06.14 14", "22": "2020.11.02 15"},
+  "trim": {"30": 2.2},
+  "grade": {"19": "eq=brightness=-0.07:gamma=0.80:saturation=0.95"},
+  "sfx": {"gain": {"13": 4, "50": -8}, "offset": {"34": 0.8}, "force": [34]}
+}
+```
+
+- **`look`**：`stamp` 只加日期（畫面保持乾淨，推薦）；`v8` 全片加 V8 錄影帶質感（降解析、色偏、雜訊、暗角）；`none` 什麼都不加。
+  `v8_shots` 的段落一律加 V8，適合「電視上播的當年錄影」這種片中片。
+- **片段音效**：每鏡只取剪進成品的那一截聲音，音量拉齊到 −34 dBFS，壓在原曲底下（歌大聲時自動再壓低）。
+  H3 有時會在片段裡配上背景音樂或哼唱，聽起來像音樂的段落（主頻長時間穩定）會自動跳過；
+  哭聲常被誤判成音樂，用 `force` 強制使用。`gain` 調個別音量，`offset` 指定從第幾秒取聲音（笑聲在後段時）。
+- **`trim`**：動作在片段後段（例如最後才笑），從第幾秒開始用，聲音也一起對齊。
+- **`grade`**：個別鏡頭顏色跑掉時，用 ffmpeg 的 `eq`、`colorbalance` 調，不用重新生成。
+
+### 看片修正時常見的問題
+
+《睡在我手臂上》改了八輪，下面是最常被抓到的問題和解法：
+
+| 問題 | 解法 |
+|---|---|
+| 手指崩、多一隻手 | 手藏進被子或放在畫面外；首幀和尾幀放同一張，動作變小；做 2～4 張首幀候選，放大挑手正常的；提示詞加 "no other hands, arms or people ever appear" |
+| 小孩年紀前後不一 | 定裝照照年紀分開做；後段的鏡頭拿同年紀、已經滿意的那一鏡畫面當參考圖 |
+| 人物沒在呼吸、像靜止畫面 | 提示詞寫出具體的小動作：肩膀隨呼吸起伏、睫毛顫動、臉蹭一下手臂、手指動一動 |
+| 背景（門、窗簾）在動 | 鏡頭移動會讓背景看起來在動：改成 "locked-off static camera"，並寫明門窗 "stay completely closed and still" |
+| 光太強、多一塊不知道哪來的亮光 | 修首幀：`Same photo as image 1 ... change only the lighting`，寫清楚光源在哪、多暗 |
+| 憑空多出人 | 首幀裡就不要有那個人；提示詞寫 "only the two of them" |
+| 動作節奏不對（例如吹蠟燭前等太久） | 提示詞寫 "right from the first moment ..."；或用 `trim` 從動作開始的地方用 |
+| 顏色太暗、太綠、不夠日系 | `grade` 調色；全片風格在首幀提示詞就統一（例如 cream／pale blue，避免 cyan-green） |
+| 片段音效太大、太小、是音樂 | `sfx` 的 `gain`、`force`、`skip`；`--sfx-report` 看每鏡的判定 |
+
 ## 對嘴段落（選用）
 
 ![兩種生成方式](docs/images/two_modes.png)
@@ -753,8 +813,10 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `run_mv.py` | 一行跑完：草稿 → 正式 → 對嘴 → 放大 → 修正 → 剪輯 |
 | `make_keyframe.py` | 用 Qwen-Image-Edit 從角色參考圖做首幀／尾幀 |
 | `check_cuts.py` | 檢查每段的切點：跳鏡、片尾閃格 |
+| `home_video.py` | 家庭錄影帶風格剪輯：日期戳記、片段生活音效、歌詞、個別調色 |
 | `templates/MiniMaxH3_api.json` | API 格式的 H3 工作流程（run_mv.py 直接送出用） |
 | `examples/mv.json` | run_mv.py 設定檔範例 |
+| `examples/home_video.json` | home_video.py 設定檔範例 |
 | `workflows/放大1080p.json` | ComfyUI 工作流程：影片放大到 1080p |
 | `workflows/關鍵幀圖生影.json` | ComfyUI 工作流程：關鍵幀當首尾幀生成一鏡 |
 | `build_tool_workflows.py` | 重新產生上面兩個工作流程 |
