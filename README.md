@@ -4,10 +4,10 @@
 影片在自己電腦的 ComfyUI 上用 **MiniMax H3** 生成，全部是內建節點，不用點數。
 副歌可以另外做成**對嘴**段落：人物對著鏡頭唱，嘴型跟著歌聲動。
 
-<p align="center"><img src="docs/images/highlights.gif" width="560" alt="《汪洋》MV 精華片段"></p>
+<p align="center"><img src="docs/images/highlights.gif" width="560" alt="《汪洋》重製版 MV 精華片段"></p>
 
-<p align="center"><img src="docs/images/shots_grid.jpg" alt="《汪洋》第 01～10 段畫面"></p>
-<p align="center"><sub>範例《汪洋》（3:58、27 段）的前 10 段，每段 10 秒、736×416、生成一段約 5 分鐘</sub></p>
+<p align="center"><img src="docs/images/shots_grid.jpg" alt="《汪洋》重製版其中 10 段畫面"></p>
+<p align="center"><sub>範例《汪洋》重製版（3:58、27 段）其中 10 段：0.6 MP 生成，再用 RealESRGAN 放大到 1920×1080；05、09 是對嘴段落</sub></p>
 
 ---
 
