@@ -1,0 +1,479 @@
+{
+ "DreaminaImageGenerate": {
+  "input": {
+   "required": {
+    "prompt": [
+     "STRING",
+     {
+      "multiline": true,
+      "default": ""
+     }
+    ],
+    "model": [
+     [
+      "seedream_5.5",
+      "seedream_5.0_flash",
+      "seedream_4.7",
+      "seedream_4.5",
+      "nano_banana_2.1",
+      "gpt_image_2"
+     ],
+     {
+      "default": "seedream_5.5"
+     }
+    ],
+    "ratio": [
+     [
+      "9:16",
+      "16:9",
+      "1:1",
+      "3:4",
+      "4:3",
+      "21:9"
+     ],
+     {
+      "default": "4:3"
+     }
+    ],
+    "resolution": [
+     [
+      "1K",
+      "1.5K",
+      "2K",
+      "4K"
+     ],
+     {
+      "default": "2K",
+      "tooltip": "各模型可用的解析度不同，由 CLI 驗證"
+     }
+    ],
+    "count": [
+     "INT",
+     {
+      "default": 2,
+      "min": 1,
+      "max": 4,
+      "tooltip": "一次出幾張候選"
+     }
+    ],
+    "credit_ceiling": [
+     "INT",
+     {
+      "default": 30,
+      "min": 0,
+      "max": 100000,
+      "step": 1,
+      "tooltip": "這一次最多願意花的點數；報價超過就不生成"
+     }
+    ],
+    "run_mode": [
+     [
+      "quote_only 只報價",
+      "generate 生成"
+     ],
+     {
+      "default": "quote_only 只報價"
+     }
+    ]
+   },
+   "optional": {
+    "ref_1": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 1；提示詞裡寫 [圖1]"
+     }
+    ],
+    "ref_2": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 2；提示詞裡寫 [圖2]"
+     }
+    ],
+    "ref_3": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 3；提示詞裡寫 [圖3]"
+     }
+    ],
+    "ref_4": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 4；提示詞裡寫 [圖4]"
+     }
+    ],
+    "ref_5": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 5；提示詞裡寫 [圖5]"
+     }
+    ],
+    "ref_6": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 6；提示詞裡寫 [圖6]"
+     }
+    ],
+    "project_id": [
+     "STRING",
+     {
+      "default": "",
+      "tooltip": "Dreamina 畫布 ID；留空 = 「ComfyUI 生成」畫布"
+     }
+    ],
+    "title": [
+     "STRING",
+     {
+      "default": "",
+      "tooltip": "畫布上的節點名稱"
+     }
+    ],
+    "timeout_minutes": [
+     "INT",
+     {
+      "default": 10,
+      "min": 1,
+      "max": 60
+     }
+    ]
+   }
+  },
+  "output": [
+   "IMAGE",
+   "STRING"
+  ],
+  "output_name": [
+   "images",
+   "info"
+  ],
+  "name": "DreaminaImageGenerate",
+  "display_name": "Dreamina 生圖片・定裝／分鏡 (CLI)",
+  "category": "Dreamina"
+ },
+ "DreaminaVideoGenerate": {
+  "input": {
+   "required": {
+    "first_frame": [
+     "IMAGE",
+     {
+      "tooltip": "首幀圖片（只取 batch 的第一張）"
+     }
+    ],
+    "prompt": [
+     "STRING",
+     {
+      "multiline": true,
+      "default": ""
+     }
+    ],
+    "model": [
+     [
+      "seedance_2.5_draft",
+      "seedance_2.5_flash",
+      "seedance_2.5",
+      "seedance_2.0_fast",
+      "seedance_2.0_mini",
+      "seedance_2.0"
+     ],
+     {
+      "default": "seedance_2.5_draft"
+     }
+    ],
+    "ratio": [
+     [
+      "9:16",
+      "16:9",
+      "1:1",
+      "3:4",
+      "4:3",
+      "21:9"
+     ],
+     {
+      "default": "9:16"
+     }
+    ],
+    "resolution": [
+     [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     {
+      "default": "480p",
+      "tooltip": "草稿模型只支援 480p；實際可用值以 CLI 為準"
+     }
+    ],
+    "duration": [
+     "INT",
+     {
+      "default": 5,
+      "min": 4,
+      "max": 30,
+      "step": 1,
+      "tooltip": "秒；各模型上限不同，由 CLI 驗證"
+     }
+    ],
+    "credit_ceiling": [
+     "INT",
+     {
+      "default": 150,
+      "min": 0,
+      "max": 100000,
+      "step": 1,
+      "tooltip": "這一段最多願意花的點數；報價超過就不生成"
+     }
+    ],
+    "run_mode": [
+     [
+      "quote_only 只報價",
+      "generate 生成"
+     ],
+     {
+      "default": "quote_only 只報價",
+      "tooltip": "只報價：存到畫布並估價，不扣點。生成：在上限內才會真的扣點生成"
+     }
+    ]
+   },
+   "optional": {
+    "last_frame": [
+     "IMAGE",
+     {
+      "tooltip": "尾幀圖片（可不接）"
+     }
+    ],
+    "project_id": [
+     "STRING",
+     {
+      "default": "",
+      "tooltip": "Dreamina 畫布 ID；留空 = 目前選定的畫布"
+     }
+    ],
+    "title": [
+     "STRING",
+     {
+      "default": "",
+      "tooltip": "畫布上的節點名稱"
+     }
+    ],
+    "timeout_minutes": [
+     "INT",
+     {
+      "default": 20,
+      "min": 1,
+      "max": 120
+     }
+    ]
+   }
+  },
+  "output": [
+   "IMAGE",
+   "AUDIO",
+   "FLOAT",
+   "STRING",
+   "STRING"
+  ],
+  "output_name": [
+   "images",
+   "audio",
+   "fps",
+   "video_path",
+   "info"
+  ],
+  "name": "DreaminaVideoGenerate",
+  "display_name": "Dreamina 生影片 (CLI)",
+  "category": "Dreamina"
+ },
+ "DreaminaVideoGenerateRefs": {
+  "input": {
+   "required": {
+    "ref_1": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 1；提示詞裡寫 [圖1]"
+     }
+    ],
+    "prompt": [
+     "STRING",
+     {
+      "multiline": true,
+      "default": ""
+     }
+    ],
+    "model": [
+     [
+      "seedance_2.5_draft",
+      "seedance_2.5_flash",
+      "seedance_2.5",
+      "seedance_2.0_fast",
+      "seedance_2.0_mini",
+      "seedance_2.0"
+     ],
+     {
+      "default": "seedance_2.5_draft"
+     }
+    ],
+    "ratio": [
+     [
+      "9:16",
+      "16:9",
+      "1:1",
+      "3:4",
+      "4:3",
+      "21:9"
+     ],
+     {
+      "default": "9:16"
+     }
+    ],
+    "resolution": [
+     [
+      "480p",
+      "720p",
+      "1080p"
+     ],
+     {
+      "default": "480p"
+     }
+    ],
+    "duration": [
+     "INT",
+     {
+      "default": 5,
+      "min": 4,
+      "max": 30,
+      "step": 1
+     }
+    ],
+    "credit_ceiling": [
+     "INT",
+     {
+      "default": 150,
+      "min": 0,
+      "max": 100000,
+      "step": 1,
+      "tooltip": "這一段最多願意花的點數；報價超過就不生成"
+     }
+    ],
+    "run_mode": [
+     [
+      "quote_only 只報價",
+      "generate 生成"
+     ],
+     {
+      "default": "quote_only 只報價"
+     }
+    ]
+   },
+   "optional": {
+    "ref_2": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 2；提示詞裡寫 [圖2]"
+     }
+    ],
+    "ref_3": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 3；提示詞裡寫 [圖3]"
+     }
+    ],
+    "ref_4": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 4；提示詞裡寫 [圖4]"
+     }
+    ],
+    "ref_5": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 5；提示詞裡寫 [圖5]"
+     }
+    ],
+    "ref_6": [
+     "IMAGE",
+     {
+      "tooltip": "參考圖 6；提示詞裡寫 [圖6]"
+     }
+    ],
+    "project_id": [
+     "STRING",
+     {
+      "default": "",
+      "tooltip": "Dreamina 畫布 ID；留空 = 「ComfyUI 生成」畫布"
+     }
+    ],
+    "title": [
+     "STRING",
+     {
+      "default": "",
+      "tooltip": "畫布上的節點名稱"
+     }
+    ],
+    "timeout_minutes": [
+     "INT",
+     {
+      "default": 20,
+      "min": 1,
+      "max": 120
+     }
+    ]
+   }
+  },
+  "output": [
+   "IMAGE",
+   "AUDIO",
+   "FLOAT",
+   "STRING",
+   "STRING"
+  ],
+  "output_name": [
+   "images",
+   "audio",
+   "fps",
+   "video_path",
+   "info"
+  ],
+  "name": "DreaminaVideoGenerateRefs",
+  "display_name": "Dreamina 生影片・多參考圖 (CLI)",
+  "category": "Dreamina"
+ },
+ "VideoUpscaleChunked": {
+  "input": {
+   "required": {
+    "upscale_model": [
+     "UPSCALE_MODEL"
+    ],
+    "images": [
+     "IMAGE"
+    ],
+    "target_long_side": [
+     "INT",
+     {
+      "default": 1920,
+      "min": 256,
+      "max": 7680,
+      "step": 2,
+      "tooltip": "輸出長邊像素；9:16 填 1920 = 1080x1920"
+     }
+    ],
+    "chunk_size": [
+     "INT",
+     {
+      "default": 8,
+      "min": 1,
+      "max": 128,
+      "tooltip": "每批處理幾格；記憶體不夠就調小"
+     }
+    ]
+   }
+  },
+  "output": [
+   "IMAGE"
+  ],
+  "output_name": [
+   "images"
+  ],
+  "name": "VideoUpscaleChunked",
+  "display_name": "影片放大（本地模型・分批）",
+  "category": "Dreamina"
+ }
+}

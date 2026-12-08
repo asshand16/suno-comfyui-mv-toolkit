@@ -1,0 +1,38 @@
+{
+  "style": "Japanese film photography color, pale and soft",
+  "count": 2,
+  "characters": {
+    "dad": {
+      "kind": "adult",
+      "look": "a Taiwanese father aged 32, short slightly messy black hair with a soft side part, thick straight eyebrows, single eyelids, a small mole under his left eye, light stubble on his chin and jaw, lightly tanned skin, medium build, wearing a plain heather grey crew-neck t-shirt, calm kind expression."
+    },
+    "mom": {
+      "kind": "adult",
+      "look": "a Taiwanese mother aged 29, long straight black hair tied in a loose low ponytail with a few strands framing her face, soft oval face, gentle double eyelids, natural no-makeup look, a tiny mole near the right corner of her mouth, wearing a cream knit cardigan over a white t-shirt, calm gentle smile."
+    },
+    "boy0": {
+      "kind": "child",
+      "look": "a two-week-old newborn baby boy, sparse fine black hair, tiny face, eyes closed asleep, wrapped in a soft blue-and-white horizontal striped cotton swaddle."
+    },
+    "boy1": {
+      "kind": "child",
+      "look": "a one-year-old baby boy, round face, soft straight black hair with short bangs and a small cowlick at the crown, big dark eyes, thick little eyebrows, chubby cheeks, wearing a soft blue-and-white horizontal striped cotton onesie."
+    },
+    "boy3": {
+      "kind": "child",
+      "look": "a three-year-old boy, round face, soft straight black hair with short bangs and a small cowlick at the crown, big dark eyes, thick little eyebrows, chubby cheeks, wearing a soft blue-and-white horizontal striped cotton t-shirt."
+    }
+  },
+  "ages": {
+    "boy4": {
+      "from": "定裝/定稿/boy3.png",
+      "who": "boy",
+      "change": "Show him one year older, at age four: slightly longer face, a little less baby fat. He wears a light blue kindergarten smock with a round collar and a stiff bright yellow dome-shaped kindergarten hat with a narrow brim all the way around and a thin elastic chin strap."
+    },
+    "boy6": {
+      "from": "定裝/定稿/boy3.png",
+      "who": "boy",
+      "change": "Show him three years older, at age six: clearly older and slimmer, a longer oval face with much less baby fat, a longer neck, slightly longer hair, a small shy grin showing one missing front tooth. He wears soft blue-and-white horizontal striped cotton long-sleeve pajamas."
+    }
+  }
+}

@@ -369,7 +369,7 @@ python run_mv.py projects/我的歌 --stages fix,cut --version v2   # 3. 看完�
 只用文字生成時，同一個角色在每一段會長得不太一樣：有的段落比較老，有的段落像換了一個人。
 H3 只吃首幀和尾幀，沒辦法直接放角色參考圖，所以要先把參考圖做成首幀：
 
-1. **做定裝照**：每個角色準備一張清楚的正面照，放在 `角色/`。
+1. **做定裝照**：每個角色準備一張清楚的正面照，放在 `角色/`（可以用 `make_cast.py` 做，見〈家庭錄影帶風格〉的定裝照一節）。
 2. **做首幀**：用 `make_keyframe.py`（Qwen-Image-Edit-2509＋Lightning 4 步，一張約 1 分鐘）把定裝照放進該段的場景：
    ```
    python make_keyframe.py key_05 "Close-up of the woman in image 1 on a foggy pier at blue hour, facing the camera" 角色/女主.png --seed 1005 --copy-to projects/我的歌/首幀/05.png
@@ -417,7 +417,7 @@ colorbalance=rm=0.08:gm=-0.08:bm=0.03:gh=-0.04,eq=brightness=0.05:gamma=1.12
 | 步驟 | 用什麼 | 說明 |
 |---|---|---|
 | ① 切點 | `shots.json` | 每鏡的 `start`／`end`。家庭錄影帶節奏快，建議照小節切（2～4 秒一鏡），不用 `prepare_song.py` 的 9 秒段落 |
-| ② 定裝照 | `make_keyframe.py` | 每個角色、每個年紀一張（嬰兒、2 歲、3 歲、6 歲⋯⋯）。年紀對不上是最常被抓到的問題 |
+| ② 定裝照 | `make_cast.py` | 每個角色、每個年紀一張（嬰兒、1 歲、3 歲、6 歲⋯⋯）。Z-Image 從文字畫，大一點的年紀用 Qwen-Image-Edit 從定稿改。年紀對不上是最常被抓到的問題（見下方〈定裝照〉） |
 | ③ 每鏡首幀 | `make_keyframe.py` | 定裝照放進場景。同一鏡用不同 `--seed` 做 2 張，放大看手和人數再挑 |
 | ④ 每鏡影片 | `workflows/關鍵幀圖生影.json` | 首幀＋提示詞 → H3。H3 會同時生成聲音，提示詞的 `overall_soundscape` 寫想要的生活音效 |
 | ⑤ 剪輯 | `home_video.py` | 日期戳記、片段音效、歌詞、個別鏡頭的調色和起點，一次剪好 |
@@ -450,6 +450,58 @@ python home_video.py projects/我的歌 --sfx-report   # 列出每鏡的音效�
   哭聲常被誤判成音樂，用 `force` 強制使用。`gain` 調個別音量，`offset` 指定從第幾秒取聲音（笑聲在後段時）。
 - **`trim`**：動作在片段後段（例如最後才笑），從第幾秒開始用，聲音也一起對齊。
 - **`grade`**：個別鏡頭顏色跑掉時，用 ffmpeg 的 `eq`、`colorbalance` 調，不用重新生成。
+
+### 定裝照：從文字畫、換年紀
+
+<p align="center"><img src="docs/images/cast_sheet.jpg" width="560" alt="定裝照總覽"></p>
+<p align="center"><sub>《睡在我手臂上》的定裝照：爸爸、媽媽各 3 個候選，孩子從新生兒到 6 歲</sub></p>
+
+```
+python make_cast.py examples/角色.json              # 所有角色：Z-Image Turbo 從文字畫，每個角色 count 張候選
+python make_cast.py examples/角色.json dad boy3     # 只畫這幾個
+python make_cast.py examples/角色.json --age boy6   # 換年紀：從定稿的 boy3 改成 6 歲（Qwen-Image-Edit）
+```
+
+- **從文字畫**：一張畫出同一個人的正面、四分之三側面、側面（小孩兩格）。外型寫具體的辨識特徵：髮型、單雙眼皮、痣、鬍渣、衣服。
+- **換年紀**：只用文字分別畫 3 歲和 6 歲，常常變成兩個不同的小孩。先挑定一張，再從它改，五官才接得上。
+- 成品在 `角色.json` 旁邊的 `定裝/`，另外拼一張 `定裝總覽.jpg`。挑好的存成 `定裝/定稿/角色鍵.png`。
+- 想在 ComfyUI 裡一張一張做：`workflows/定裝照_ZImage.json`、`workflows/定裝照_換年紀.json`。
+
+### 用 Dreamina 做（ComfyUI 節點）
+
+本機算不動、或想要 720p 以上的畫質時，可以在 ComfyUI 裡直接用自己的 Dreamina 帳號生成：
+
+1. 安裝官方 `dreamina-canvas` CLI，執行 `dreamina-canvas auth login` 登入
+2. 把 `custom_nodes/comfyui-dreamina-cli` 整個資料夾複製到 ComfyUI 的 `custom_nodes/`，重開 ComfyUI
+3. 打開工作流程：
+   - `workflows/Dreamina_定裝照.json`：從文字畫定裝照、從定稿換年紀（Seedream）
+   - `workflows/Dreamina_分鏡到影片.json`：定裝照 → 分鏡首幀（Seedream，一次出 2 張候選）→ 挑一張 → 影片（Seedance）
+
+| 節點 | 做什麼 |
+|---|---|
+| Dreamina 生圖片・定裝／分鏡 | Seedream 等圖片模型。接參考圖，提示詞用 `[圖1]` `[圖2]` 指定；沒接就是從文字畫。`count` 出幾張候選 |
+| Dreamina 生影片 | Seedance 首幀（＋尾幀）圖生影，會一起生成聲音 |
+| Dreamina 生影片・多參考圖 | 最多 6 張參考圖，不當首幀 |
+
+**不會亂扣點**：`run_mode` 預設**只報價**，只顯示要花幾點；改成 **generate 生成** 才會真的生成，而且報價超過 `credit_ceiling` 就停止。
+同樣的輸入再按一次 Run，直接用已經下載的結果，不會重複扣點。生成的檔案在 ComfyUI `output/dreamina/`。
+
+### 本機 H3 和 Dreamina 比一比
+
+<p align="center"><img src="docs/images/local_vs_dreamina.gif" width="560" alt="本機 H3 與 Dreamina 同一鏡比較"></p>
+<p align="center"><sub>同一鏡、同樣的首幀構想：左邊本機 MiniMax H3 0.3 MP 草稿，右邊 Dreamina Seedance（720p）</sub></p>
+
+<p align="center"><img src="docs/images/generation_time.png" alt="生成時間比較"></p>
+
+| | 本機 MiniMax H3（RTX 3090） | Dreamina Seedance |
+|---|---|---|
+| 一鏡要等 | 4 秒的鏡頭約 2 分鐘、8 秒約 4 分鐘（0.3 MP 草稿） | 2～5 分鐘，跟片長關係不大 |
+| 一整輪 | 一次只能跑一鏡：22 鏡 58 分鐘，跑的時候電腦很卡 | 同時送出：9 鏡 5 分鐘 |
+| 畫質 | 0.3 MP（736×416）；0.6 MP＋放大要 25～30 分鐘一鏡 | 720p 起，細節和光線比較好；手指一樣會崩，要挑候選 |
+| 費用 | 不花點數（電費） | 2.0 Fast 每秒 6 點、2.5 每秒 20 點；首幀一張約 6 點 |
+| 適合 | 先做草稿確認分鏡、節奏 | 定稿的正式版 |
+
+《睡在我手臂上》的做法：先用本機 H3 做 22 鏡草稿確認節奏和分鏡，正式版 52 鏡全部用 Dreamina，再改了 8 輪。
 
 ### 看片修正時常見的問題
 
@@ -812,16 +864,22 @@ Camera: … / Audio: … / No text, subtitles, logos or watermarks …
 | `comfy_client.py` | 送工作給 ComfyUI＋看門狗＋放大工作流程（共用） |
 | `run_mv.py` | 一行跑完：草稿 → 正式 → 對嘴 → 放大 → 修正 → 剪輯 |
 | `make_keyframe.py` | 用 Qwen-Image-Edit 從角色參考圖做首幀／尾幀 |
+| `make_cast.py` | 定裝照：Z-Image 從文字畫多角度參考照、Qwen-Image-Edit 換年紀 |
 | `check_cuts.py` | 檢查每段的切點：跳鏡、片尾閃格 |
 | `home_video.py` | 家庭錄影帶風格剪輯：日期戳記、片段生活音效、歌詞、個別調色 |
 | `templates/MiniMaxH3_api.json` | API 格式的 H3 工作流程（run_mv.py 直接送出用） |
 | `examples/mv.json` | run_mv.py 設定檔範例 |
 | `examples/home_video.json` | home_video.py 設定檔範例 |
+| `examples/角色.json` | make_cast.py 設定檔範例（《睡在我手臂上》的一家人） |
 | `workflows/放大1080p.json` | ComfyUI 工作流程：影片放大到 1080p |
 | `workflows/關鍵幀圖生影.json` | ComfyUI 工作流程：關鍵幀當首尾幀生成一鏡 |
-| `build_tool_workflows.py` | 重新產生上面兩個工作流程 |
+| `workflows/定裝照_ZImage.json`、`定裝照_換年紀.json` | ComfyUI 工作流程：本機做定裝照、換年紀 |
+| `workflows/Dreamina_定裝照.json`、`Dreamina_分鏡到影片.json` | ComfyUI 工作流程：用 Dreamina 做定裝照、分鏡首幀和影片 |
+| `custom_nodes/comfyui-dreamina-cli/` | ComfyUI 自訂節點：透過 dreamina-canvas CLI 用自己的 Dreamina 帳號生成 |
+| `build_tool_workflows.py` | 重新產生上面的工作流程 |
 | `templates/MiniMaxH3_本機_範本.json` | ComfyUI 工作流程範本（全部內建節點） |
 | `templates/object_info_lipsync.json` | 對嘴工作流程用到的節點定義快照（連不到 ComfyUI 時使用） |
+| `templates/object_info_dreamina.json` | Dreamina 節點的定義快照（產生工作流程用） |
 | `examples/汪洋/` | 完整範例：分鏡表、提示詞、字幕、工作流程 |
 | `docs/` | 本頁的圖片和示範短片 |
 

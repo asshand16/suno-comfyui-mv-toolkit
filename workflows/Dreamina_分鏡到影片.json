@@ -1,0 +1,513 @@
+{
+ "id": "3228d651-850e-4638-888a-28636af8462c",
+ "revision": 0,
+ "last_node_id": 9,
+ "last_link_id": 8,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "MarkdownNote",
+   "pos": [
+    -760,
+    0
+   ],
+   "size": [
+    700,
+    820
+   ],
+   "flags": {},
+   "order": 1,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [],
+   "properties": {
+    "Node name for S&R": "MarkdownNote",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "## Dreamina 分鏡到影片（Seedream 首幀 → Seedance 影片）\n\n《睡在我手臂上》每一鏡的做法：\n1. **分鏡首幀**：定裝照接 `ref_1`、`ref_2`⋯⋯，提示詞寫場景，用 `[圖1]` `[圖2]` 指定誰是誰。`count` 出 2 張候選\n2. **挑一張**：看上面的預覽，把 **挑候選** 的 `batch_index` 改成要用的那張（0 是第一張）\n3. **影片**：Seedance 首幀圖生影。`last_frame` 可以接同一張圖，動作會很小、手比較不會崩\n4. 兩個 Dreamina 節點都先用 **只報價** 跑一次看點數，再改 **generate 生成**\n\n**點數參考**（2026-12）：seedream_5.5 2K 每張約 6 點；seedance_2.0_fast 每秒 6 點（4 秒＝24 點）；\nseedance_2.5 每秒 20 點，畫質和動作比較好。\n\n**提示詞技巧**：寫具體的小動作（呼吸起伏、蹭一下手臂）人物才不會像靜止畫面；\n背景會動就寫 `locked-off static camera`；不要多出人寫 `No other hands, arms or people ever appear`。\n影片存在 `output/dreamina/`，再用 `home_video.py` 剪成家庭錄影帶風格。"
+   ],
+   "title": "說明"
+  },
+  {
+   "id": 2,
+   "type": "LoadImage",
+   "pos": [
+    0,
+    0
+   ],
+   "size": [
+    320,
+    340
+   ],
+   "flags": {},
+   "order": 2,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      1
+     ]
+    },
+    {
+     "name": "MASK",
+     "type": "MASK",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "",
+    "image"
+   ],
+   "title": "定裝照 1（爸爸）"
+  },
+  {
+   "id": 3,
+   "type": "LoadImage",
+   "pos": [
+    0,
+    380
+   ],
+   "size": [
+    320,
+    340
+   ],
+   "flags": {},
+   "order": 3,
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      2
+     ]
+    },
+    {
+     "name": "MASK",
+     "type": "MASK",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "LoadImage",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "",
+    "image"
+   ],
+   "title": "定裝照 2（孩子）"
+  },
+  {
+   "id": 4,
+   "type": "DreaminaImageGenerate",
+   "pos": [
+    360,
+    0
+   ],
+   "size": [
+    460,
+    560
+   ],
+   "flags": {},
+   "order": 4,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "ref_1",
+     "type": "IMAGE",
+     "link": 1,
+     "shape": 7
+    },
+    {
+     "name": "ref_2",
+     "type": "IMAGE",
+     "link": 2,
+     "shape": 7
+    },
+    {
+     "name": "ref_3",
+     "type": "IMAGE",
+     "link": null,
+     "shape": 7
+    },
+    {
+     "name": "ref_4",
+     "type": "IMAGE",
+     "link": null,
+     "shape": 7
+    },
+    {
+     "name": "ref_5",
+     "type": "IMAGE",
+     "link": null,
+     "shape": 7
+    },
+    {
+     "name": "ref_6",
+     "type": "IMAGE",
+     "link": null,
+     "shape": 7
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      3,
+      4
+     ]
+    },
+    {
+     "name": "info",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "DreaminaImageGenerate",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "Candid home video still, Japanese film photography color, pale and soft. Medium close-up from beside the bed: the father from [圖1] lies on his side, and the two-year-old boy from [圖2], wearing a blue-and-white striped shirt, sleeps with his cheek resting on the father's outstretched arm. Soft morning window light. Only the two of them.",
+    "seedream_5.5",
+    "4:3",
+    "2K",
+    2,
+    30,
+    "quote_only 只報價",
+    "",
+    "S22 首幀",
+    10
+   ],
+   "title": "分鏡首幀（Seedream）"
+  },
+  {
+   "id": 5,
+   "type": "PreviewImage",
+   "pos": [
+    860,
+    0
+   ],
+   "size": [
+    600,
+    460
+   ],
+   "flags": {},
+   "order": 5,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "PreviewImage",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [],
+   "title": "候選（看完再挑）"
+  },
+  {
+   "id": 6,
+   "type": "ImageFromBatch",
+   "pos": [
+    860,
+    500
+   ],
+   "size": [
+    300,
+    82
+   ],
+   "flags": {},
+   "order": 6,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "image",
+     "type": "IMAGE",
+     "link": 4
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE",
+     "links": [
+      5
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "ImageFromBatch",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    0,
+    1
+   ],
+   "title": "挑候選（0 = 第一張）"
+  },
+  {
+   "id": 7,
+   "type": "DreaminaVideoGenerate",
+   "pos": [
+    1200,
+    500
+   ],
+   "size": [
+    460,
+    520
+   ],
+   "flags": {},
+   "order": 7,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "first_frame",
+     "type": "IMAGE",
+     "link": 5
+    },
+    {
+     "name": "last_frame",
+     "type": "IMAGE",
+     "link": null,
+     "shape": 7
+    }
+   ],
+   "outputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "links": [
+      6
+     ]
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "links": [
+      7
+     ]
+    },
+    {
+     "name": "fps",
+     "type": "FLOAT",
+     "links": []
+    },
+    {
+     "name": "video_path",
+     "type": "STRING",
+     "links": []
+    },
+    {
+     "name": "info",
+     "type": "STRING",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "DreaminaVideoGenerate",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "The boy sleeps on the father's arm, breathing slowly; partway through he stirs a little in his sleep: he nuzzles his cheek against the father's arm, his small hand twitches, then settles back into deep sleep. No other hands, arms or people ever appear. Static camera. Natural ambient sound only: slow soft breathing. No music.",
+    "seedance_2.0_fast",
+    "4:3",
+    "720p",
+    4,
+    30,
+    "quote_only 只報價",
+    "",
+    "S22 影片",
+    20
+   ],
+   "title": "影片（Seedance 首幀圖生影）"
+  },
+  {
+   "id": 8,
+   "type": "CreateVideo",
+   "pos": [
+    1700,
+    500
+   ],
+   "size": [
+    280,
+    110
+   ],
+   "flags": {},
+   "order": 8,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 6
+    },
+    {
+     "name": "audio",
+     "type": "AUDIO",
+     "link": 7,
+     "shape": 7
+    }
+   ],
+   "outputs": [
+    {
+     "name": "VIDEO",
+     "type": "VIDEO",
+     "links": [
+      8
+     ]
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "CreateVideo",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    24,
+    "auto",
+    "sRGB",
+    "auto",
+    "none"
+   ],
+   "title": "接成影片"
+  },
+  {
+   "id": 9,
+   "type": "SaveVideo",
+   "pos": [
+    2020,
+    500
+   ],
+   "size": [
+    600,
+    500
+   ],
+   "flags": {},
+   "order": 9,
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "link": 8
+    }
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "VIDEO",
+     "links": []
+    }
+   ],
+   "properties": {
+    "Node name for S&R": "SaveVideo",
+    "cnr_id": "comfy-core"
+   },
+   "widgets_values": [
+    "dreamina_mv/shot",
+    "auto",
+    "auto",
+    "auto"
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   2,
+   0,
+   4,
+   0,
+   "IMAGE"
+  ],
+  [
+   2,
+   3,
+   0,
+   4,
+   1,
+   "IMAGE"
+  ],
+  [
+   3,
+   4,
+   0,
+   5,
+   0,
+   "IMAGE"
+  ],
+  [
+   4,
+   4,
+   0,
+   6,
+   0,
+   "IMAGE"
+  ],
+  [
+   5,
+   6,
+   0,
+   7,
+   0,
+   "IMAGE"
+  ],
+  [
+   6,
+   7,
+   0,
+   8,
+   0,
+   "IMAGE"
+  ],
+  [
+   7,
+   7,
+   1,
+   8,
+   1,
+   "AUDIO"
+  ],
+  [
+   8,
+   8,
+   0,
+   9,
+   0,
+   "VIDEO"
+  ]
+ ],
+ "groups": [],
+ "config": {},
+ "extra": {
+  "ds": {
+   "scale": 0.45,
+   "offset": [
+    2700,
+    200
+   ]
+  }
+ },
+ "version": 0.4
+}
